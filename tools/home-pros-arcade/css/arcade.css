@@ -582,3 +582,7 @@ body.street .cash, body.office .cash { visibility: hidden; }
 .pack select { font: inherit; font-size: 18px; background: #11160f; color: #e8f0e4; border: 2px solid #3faa35; padding: 4px 6px; }
 .pack textarea { width: 100%; box-sizing: border-box; font: inherit; font-size: 16px; background: #11160f; color: #e8f0e4; border: 2px solid #3faa35; padding: 8px; white-space: pre-wrap; }
 .pack .warnline { background: #3a2a0c; border-left: 4px solid #d99a1e; padding: 8px 10px; margin: 0 0 8px; font-size: 18px; white-space: normal; }
+.pack .pktab { width: 100%; border-collapse: collapse; margin: 6px 0; }
+.pack .pktab th, .pack .pktab td { padding: 4px 6px; text-align: left; font-size: 16px; }
+.pack .pktab input { width: 100%; box-sizing: border-box; font: inherit; font-size: 16px; background: #11160f; color: #e8f0e4; border: 2px solid #2f6b2a; padding: 4px 6px; }
+@media (max-width: 600px) { .pack .pktab th, .pack .pktab td { font-size: 13px; padding: 3px; } .pack .pltab { font-size: 13px; } }

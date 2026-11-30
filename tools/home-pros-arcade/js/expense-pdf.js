@@ -191,6 +191,7 @@
       const xs = []; let acc = M; cols.forEach(c => { const w = full * (c.w || 1) / tw; xs.push({ x: acc, w }); acc += w; });
       const colHead = () => {
         if (!cols.length) return;
+        if (cols.every(c => !c.label)) { yy += 6; p.line(M, yy, W - M, yy, LINE, 0.6); return; }
         yy += 14;
         cols.forEach((c, i) => p.text(c.align === 'right' ? xs[i].x + xs[i].w - 4 : xs[i].x, yy, fit(c.label, 7.5, xs[i].w - 6, true), { size: 7.5, bold: true, color: GREEN, align: c.align === 'right' ? 'right' : undefined }));
         yy += 4; p.line(M, yy, W - M, yy, GREEN, 0.6);
@@ -200,7 +201,8 @@
         yy += 12;
         cells.forEach((v, i) => { if (!cols[i]) return; const right = cols[i].align === 'right'; p.text(right ? xs[i].x + xs[i].w - 4 : xs[i].x, yy, fit(v, 8, xs[i].w - 6, bold), { size: 8, bold, align: right ? 'right' : undefined }); });
       };
-      need(60);
+      if (sec.newPage && yy > top + 5) newPage(); else need(60);
+      if (sec.big) { yy += 16; p.text(M, yy, sec.head, { size: 16, bold: true }); if (sec.bigSub) { yy += 13; p.text(M, yy, fit(sec.bigSub, 8.5, full), { size: 8.5, color: DIM }); } yy += 4; p.line(M, yy, W - M, yy, GREEN, 1); continue; }
       yy += 22; p.text(M, yy, sec.head, { size: 10, bold: true, color: GREEN });
       for (const l of sec.intro || []) { need(11); yy += 11; p.text(M, yy, fit(l, 7.5, full), { size: 7.5, color: DIM }); }
       if (!(sec.rows || []).length && sec.empty) { yy += 13; p.text(M, yy, sec.empty, { size: 8.5, color: DIM }); continue; }

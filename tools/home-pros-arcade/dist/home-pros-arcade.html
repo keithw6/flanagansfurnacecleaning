@@ -595,6 +595,10 @@ body.street .cash, body.office .cash { visibility: hidden; }
 .pack select { font: inherit; font-size: 18px; background: #11160f; color: #e8f0e4; border: 2px solid #3faa35; padding: 4px 6px; }
 .pack textarea { width: 100%; box-sizing: border-box; font: inherit; font-size: 16px; background: #11160f; color: #e8f0e4; border: 2px solid #3faa35; padding: 8px; white-space: pre-wrap; }
 .pack .warnline { background: #3a2a0c; border-left: 4px solid #d99a1e; padding: 8px 10px; margin: 0 0 8px; font-size: 18px; white-space: normal; }
+.pack .pktab { width: 100%; border-collapse: collapse; margin: 6px 0; }
+.pack .pktab th, .pack .pktab td { padding: 4px 6px; text-align: left; font-size: 16px; }
+.pack .pktab input { width: 100%; box-sizing: border-box; font: inherit; font-size: 16px; background: #11160f; color: #e8f0e4; border: 2px solid #2f6b2a; padding: 4px 6px; }
+@media (max-width: 600px) { .pack .pktab th, .pack .pktab td { font-size: 13px; padding: 3px; } .pack .pltab { font-size: 13px; } }
 
 </style>
 </head>
@@ -1580,6 +1584,8 @@ window.HP_OFFICE_DATA = {"generatedAt":"2026-11-16T09:01:02","capacity":{"from":
     },
     /* Money between Keith/Hannah and the business: penny/owed = {items:[{id, date, vendor, amount, who, direction:'toKeith'|'toBusiness', statementId, repaidAt}]} */
     async owed() { return read('owed', 'penny'); },
+    /* What Fused actually ran through payroll, entered by Keith: penny/payroll = {months: {'YYYY-MM': {net, gross, remit}}} */
+    async payroll() { return read('payroll', 'penny'); },
     async addOwed(items) {
       const db = await timeout(dbP, 6000);
       if (!db) throw { code: 'unavailable' };
@@ -2502,6 +2508,7 @@ window.HP_OFFICE_DATA = {"generatedAt":"2026-11-16T09:01:02","capacity":{"from":
       const xs = []; let acc = M; cols.forEach(c => { const w = full * (c.w || 1) / tw; xs.push({ x: acc, w }); acc += w; });
       const colHead = () => {
         if (!cols.length) return;
+        if (cols.every(c => !c.label)) { yy += 6; p.line(M, yy, W - M, yy, LINE, 0.6); return; }
         yy += 14;
         cols.forEach((c, i) => p.text(c.align === 'right' ? xs[i].x + xs[i].w - 4 : xs[i].x, yy, fit(c.label, 7.5, xs[i].w - 6, true), { size: 7.5, bold: true, color: GREEN, align: c.align === 'right' ? 'right' : undefined }));
         yy += 4; p.line(M, yy, W - M, yy, GREEN, 0.6);
@@ -2511,7 +2518,8 @@ window.HP_OFFICE_DATA = {"generatedAt":"2026-11-16T09:01:02","capacity":{"from":
         yy += 12;
         cells.forEach((v, i) => { if (!cols[i]) return; const right = cols[i].align === 'right'; p.text(right ? xs[i].x + xs[i].w - 4 : xs[i].x, yy, fit(v, 8, xs[i].w - 6, bold), { size: 8, bold, align: right ? 'right' : undefined }); });
       };
-      need(60);
+      if (sec.newPage && yy > top + 5) newPage(); else need(60);
+      if (sec.big) { yy += 16; p.text(M, yy, sec.head, { size: 16, bold: true }); if (sec.bigSub) { yy += 13; p.text(M, yy, fit(sec.bigSub, 8.5, full), { size: 8.5, color: DIM }); } yy += 4; p.line(M, yy, W - M, yy, GREEN, 1); continue; }
       yy += 22; p.text(M, yy, sec.head, { size: 10, bold: true, color: GREEN });
       for (const l of sec.intro || []) { need(11); yy += 11; p.text(M, yy, fit(l, 7.5, full), { size: 7.5, color: DIM }); }
       if (!(sec.rows || []).length && sec.empty) { yy += 13; p.text(M, yy, sec.empty, { size: 8.5, color: DIM }); continue; }
@@ -2689,15 +2697,15 @@ window.HP_OFFICE_DATA = {"generatedAt":"2026-11-16T09:01:02","capacity":{"from":
       + 'Likely business: fuel, auto parts and repairs, tires, tools, hardware and building supply, HVAC and compressor suppliers, phone and internet, software, advertising, vehicle insurance and registration. '
       + 'Maybe (ask): restaurants and coffee (client or crew meal?), Costco, Walmart, Amazon, Canadian Tire, Home Depot when the item is unclear, hotels, travel, subscriptions. '
       + 'Likely personal (still list them, ask to confirm): groceries, clothing, entertainment, streaming, pharmacy, liquor, personal care. '
-      + 'If this is a BANK account statement (chequing or savings) set statement.type to "bank" and: every deposit or credit is kind "deposit" (amount positive, business "likely" for customer payments, e-transfers received, Jayman or ServiceMonster deposits, else "maybe"); every cheque, pre-authorized debit, bill payment, e-transfer sent, debit card purchase, withdrawal or bank fee is kind "withdrawal" or "fee" (amount positive) and is judged business or personal like a card purchase; a payment to one of Keith\'s own credit cards is kind "payment"; a transfer between his own accounts is kind "transfer"; money out that is not an expense (payroll paid to Keith or staff, CRA payroll remittances, GST or income tax payments, loan principal, owner draws) is kind "other". '
+      + 'If this is a BANK account statement (chequing or savings) set statement.type to "bank" and: every deposit or credit is kind "deposit" (amount positive, business "likely" for customer payments, e-transfers received, Jayman or ServiceMonster deposits, else "maybe") with "sub" set to one of "Jayman", "Customer e-transfer", "Card payments (processor)", "Commercial EFT / direct deposit", "Cheque or branch deposit", "Transfer in / loan", "Refund or rebate", "Other"; every cheque, pre-authorized debit, bill payment, e-transfer sent, debit card purchase, withdrawal or bank fee is kind "withdrawal" or "fee" (amount positive) and is judged business or personal like a card purchase; a payment to one of Keith\'s own credit cards is kind "payment"; a transfer between his own accounts is kind "transfer"; money out that is not an expense (payroll paid to Keith or staff, CRA payroll remittances, GST or income tax payments, loan principal, owner draws) is kind "other" with "sub" set to one of "Keith\'s pay", "Staff pay", "CRA payroll remittance", "GST payment", "Income tax", "Loan payment", "Owner draw", "Other". '
       + 'Never guess an amount you cannot read: skip that line instead of inventing it.';
   }
 
   function finish(all) {
     const ok = t => t && /^\d{4}-\d\d-\d\d$/.test(t.date || '') && !isNaN(Number(t.amount));
     // bank deposits are kept on their own (money in, never an expense); transfers between Keith's own accounts are dropped
-    all.deposits = all.transactions.filter(t => ok(t) && t.kind === 'deposit').map(t => ({ date: t.date, description: t.description, amount: Math.abs(Number(t.amount)), business: t.business || '' })).sort((a, b) => a.date.localeCompare(b.date));
-    all.otherOut = all.transactions.filter(t => ok(t) && t.kind === 'other').map(t => ({ date: t.date, description: t.description, amount: Math.abs(Number(t.amount)) })).sort((a, b) => a.date.localeCompare(b.date));
+    all.deposits = all.transactions.filter(t => ok(t) && t.kind === 'deposit').map(t => ({ date: t.date, description: t.description, amount: Math.abs(Number(t.amount)), business: t.business || '', sub: t.sub || '' })).sort((a, b) => a.date.localeCompare(b.date));
+    all.otherOut = all.transactions.filter(t => ok(t) && t.kind === 'other').map(t => ({ date: t.date, description: t.description, amount: Math.abs(Number(t.amount)), sub: t.sub || '' })).sort((a, b) => a.date.localeCompare(b.date));
     all.transactions = all.transactions.filter(t => !t || (t.kind !== 'deposit' && t.kind !== 'transfer' && t.kind !== 'other'));
     if (all.deposits.length || all.statement.depositsTotal != null) all.statement.type = 'bank';
     all.transactions = all.transactions.filter(t => t && /^\d{4}-\d\d-\d\d$/.test(t.date || '') && !isNaN(Number(t.amount)) && t.kind !== 'payment' && !/payment\s*-?\s*thank you/i.test(t.description || ''));
@@ -4776,18 +4784,36 @@ window.HP_OFFICE_DATA = {"generatedAt":"2026-11-16T09:01:02","capacity":{"from":
     await loadLedger();
     if (id !== run) return;
     const L = root.HP_LIVE, cur = nowMonth();
-    packTo = packTo || cur; packFrom = packFrom || addMonths(packTo, -3);
+    packTo = packTo || addMonths(cur, -1); packFrom = packFrom || addMonths(packTo, -2);   // default: the last three full months
     if (packFrom > packTo) [packFrom, packTo] = [packTo, packFrom];
     const months = []; for (let m = packFrom; m <= packTo && months.length < 24; m = addMonths(m, 1)) months.push(m);
     const inRange = d => d && d.slice(0, 7) >= packFrom && d.slice(0, 7) <= packTo;
-    const [docs, idx, owedDoc] = L ? await Promise.all([L.expenseMonths(months), L.statements(), L.owed()]) : [];
+    const [docs, idx, owedDoc, payDoc] = L ? await Promise.all([L.expenseMonths(months), L.statements(), L.owed(), L.payroll()]) : [];
     if (id !== run) return;
-    const stmts = ((idx && idx.list) ? await Promise.all(idx.list.map(x => L.statement(x.id))) : []).filter(Boolean);
+    const allStmts = ((idx && idx.list) ? await Promise.all(idx.list.map(x => L.statement(x.id))) : []).filter(Boolean);
     if (id !== run) return;
+    // the same statement read twice (same account and period): keep one, so nothing counts twice
+    const sKey = s => `${((s.statement || {}).card || s.name || '').toLowerCase()}|${(s.statement || {}).last4 || ''}|${(s.statement || {}).holder || ''}|${(s.statement || {}).period || s.id}`;
+    const keySt = {}, twin = {};
+    for (const s of allStmts) { const k = sKey(s); if (keySt[k]) twin[s.id] = keySt[k]; else keySt[k] = s.id; }
+    const stmts = allStmts.filter(s => !twin[s.id]);
+    const sameSt = id2 => twin[id2] || id2;
+    const dupes = [];
+    // an item filed from both copies of a twice-read statement: keep the first copy's, drop the other
+    const dedupe = list => {
+      const seen = new Map();   // key -> statement ids of kept items not yet paired with a twin
+      return list.filter(x => {
+        if (!x.statementId) return true;
+        const k = `${String(x.date).slice(0, 10)}|${Number(x.amount).toFixed(2)}|${String(x.vendor || '').toLowerCase().slice(0, 16)}|${sameSt(x.statementId)}`;
+        const was = seen.get(k) || [], j = was.findIndex(sid => sid !== x.statementId);
+        if (j >= 0) { was.splice(j, 1); dupes.push(x); return false; }   // same line from the other copy
+        seen.set(k, was.concat([x.statementId])); return true;
+      });
+    };
     const used = stmts.filter(s => (s.transactions || []).some(t => inRange(t.date)) || (s.deposits || []).some(t => inRange(t.date)));
     const r2 = n => Math.round(Number(n || 0) * 100) / 100;
     const net = x => Number(x.amount || 0) - Number(x.gst || 0);
-    const items = months.flatMap(m => (((docs && docs[m]) || {}).items || []).map(x => Object.assign({ month: m }, x))).sort((a, b) => String(a.date).localeCompare(String(b.date)));
+    const items = dedupe(months.flatMap(m => (((docs && docs[m]) || {}).items || []).map(x => Object.assign({ month: m }, x))).sort((a, b) => String(a.date).localeCompare(String(b.date))));
     const cats = [...new Set(items.map(x => x.category || 'Other'))].sort();
     const by = (m, c) => items.filter(x => x.month === m && (c == null || (x.category || 'Other') === c));
     const sumNet = l => r2(l.reduce((a, x) => a + net(x), 0)), sumGst = l => r2(l.reduce((a, x) => a + Number(x.gst || 0), 0)), sumAmt = l => r2(l.reduce((a, x) => a + Number(x.amount || 0), 0));
@@ -4799,7 +4825,8 @@ window.HP_OFFICE_DATA = {"generatedAt":"2026-11-16T09:01:02","capacity":{"from":
     const otherOut = used.flatMap(s => (s.otherOut || []).filter(t => inRange(t.date)).map(t => Object.assign({ account: (s.statement || {}).card || s.name }, t))).sort((a, b) => a.date.localeCompare(b.date));
     const depTotal = r2(deposits.reduce((a, t) => a + t.amount, 0));
     const paidPersonally = items.filter(x => x.reimburse);
-    const owedToBiz = ((owedDoc && owedDoc.items) || []).filter(x => x.direction === 'toBusiness' && inRange(x.date)).sort((a, b) => a.date.localeCompare(b.date));
+    const owedAll = dedupe(((owedDoc && owedDoc.items) || []).slice()).filter(x => !dupes.includes(x));
+    const owedToBiz = owedAll.filter(x => x.direction === 'toBusiness' && inRange(x.date)).sort((a, b) => a.date.localeCompare(b.date));
     const waiting = used.reduce((a, s) => a + (s.transactions || []).filter(t => !t.decision && inRange(t.date)).length, 0);
     const span = months.length === 1 ? monthName(packFrom) : `${monthName(packFrom)} to ${monthName(packTo)}`;
     const short = m => monthName(m).slice(0, 3) + (months.some(x => x.slice(0, 4) !== m.slice(0, 4)) ? ' ' + m.slice(2, 4) : '');
@@ -4809,14 +4836,99 @@ window.HP_OFFICE_DATA = {"generatedAt":"2026-11-16T09:01:02","capacity":{"from":
     // the PDF
     const made = new Date().toLocaleDateString('en-US', { timeZone: cfg.business.timeZone, month: 'short', day: 'numeric', year: 'numeric' });
     const mcols = [{ label: '', w: 3.2 }, ...months.map(m => ({ label: short(m), w: 1.2, align: 'right' })), { label: 'Total', w: 1.3, align: 'right' }];
+
+    // ---- one page per month: a full accounting of the month ----
+    const DEP_TYPES = [['Jayman', /jayman/i], ['Commercial EFT / direct deposit', /yardi|group ?three|\beft\b|direct dep|\bach\b|pad cr|deposit.*(ltd|inc|corp)/i], ['Card payments (processor)', /square|stripe|moneris|helcim|paypal|global ?pay|clover|merchant|service ?monster|chase paym/i],
+      ['Customer e-transfer', /e-?\s?transfer|interac|e-?tfr|etfr|email money|autodeposit/i], ['Cheque or branch deposit', /cheque|chq|mobile dep|atm dep|branch|counter dep|deposit$/i], ['Transfer in / loan', /transfer from|tfr fr|\bloan\b|line of credit|\bloc\b/i], ['Refund or rebate', /refund|rebate|reversal|return/i]];
+    const depType = t => t.sub || (DEP_TYPES.find(([, re]) => re.test(t.description || '')) || ['Other'])[0];
+    const OUT_TYPES = [['CRA payroll remittance', /(cra|receiver gen|rec ?gen|canada revenue).*(payroll|source|pd7a|remit)|(payroll|source|pd7a).*(cra|receiver)/i], ['GST payment', /(cra|receiver gen|rec ?gen|canada revenue).*(gst|hst)|gst.*(cra|receiver)/i], ['Income tax', /(cra|receiver gen|canada revenue).*(tax|t1|t2)/i], ['Loan payment', /loan|financ|lease/i], ["Keith's pay", /payroll|pay ?run|wagepoint|ceridian|\badp\b|keith|wick|salary/i]];
+    const outType = t => t.sub || (OUT_TYPES.find(([, re]) => re.test(t.description || '')) || ['Other'])[0];
+    const pay = Object.assign({}, (payDoc && payDoc.months) || {});
+    const monthEnd = m => `${m}-${String(new Date(Date.UTC(+m.slice(0, 4), +m.slice(5, 7), 0)).getUTCDate()).padStart(2, '0')}`;
+    const owedToK = owedAll.filter(x => x.direction === 'toKeith');
+    const owedBal = date => r2(owedToK.filter(x => x.date <= date && !(x.repaidAt && x.repaidAt.slice(0, 10) <= date)).reduce((a, x) => a + Number(x.amount || 0), 0));
+    const acctName = s => { const o = OWNERS[s.owner]; return o && s.owner !== 'other' ? o.label : `${(s.statement || {}).card || s.name}${(s.statement || {}).last4 ? ' ' + s.statement.last4 : ''}`; };
+    const kv = (rows, bold) => ({ cols: [{ label: '', w: 4.6 }, { label: '', w: 1.4, align: 'right' }], rows, bold });
+    const monthCalc = m => {
+      const ex = by(m), rev = revOf(m), jobs = rbm && rbm.year === +m.slice(0, 4) ? Number(((rbm.months || {})[m] || {}).jobs || 0) : null;
+      const gstIn = rbm && rbm.year === +m.slice(0, 4) ? Number(((rbm.months || {})[m] || {}).gst || 0) : null;
+      const days = payDays(m), f = pay[m] || {};
+      const sched = { net: r2(days.length * payroll.takeHome), gross: r2(days.length * payroll.gross), remit: r2(days.length * payroll.remit), cost: r2(days.length * payroll.cost) };
+      const fused = { net: f.net != null && f.net !== '' ? Number(f.net) : null, gross: f.gross != null && f.gross !== '' ? Number(f.gross) : null, remit: f.remit != null && f.remit !== '' ? Number(f.remit) : null };
+      const payCost = r2((fused.gross != null ? fused.gross : sched.gross) + days.length * (payroll.cppEmployer + payroll.eiEmployer));   // gross pay + the business's CPP/EI
+      const dep = deposits.filter(t => t.date.slice(0, 7) === m), out = otherOut.filter(t => t.date.slice(0, 7) === m);
+      const st = used.filter(s => (s.transactions || []).some(t => t.date.slice(0, 7) === m) || (s.deposits || []).some(t => t.date.slice(0, 7) === m));
+      return { ex, rev, jobs, gstIn, days, sched, fused, payCost, dep, out, st, exp: sumNet(ex) };
+    };
+    const monthPages = months.flatMap(m => {
+      const c = monthCalc(m), name = monthName(m).toUpperCase();
+      const profit = c.rev == null ? null : r2(c.rev - c.exp), net = profit == null ? null : r2(profit - c.payCost);
+      const depBy = {}; c.dep.forEach(t => { const k = depType(t); depBy[k] = depBy[k] || { n: 0, a: 0 }; depBy[k].n++; depBy[k].a += t.amount; });
+      const catRows = cats.map(cat => { const l = c.ex.filter(x => (x.category || 'Other') === cat); return l.length ? [cat, String(l.length), money(sumNet(l)), money(sumGst(l)), money(sumAmt(l))] : null; }).filter(Boolean);
+      const pAcc = {};
+      c.st.forEach(s => { const a = pAcc[acctName(s)] = pAcc[acctName(s)] || { n: 0, biz: 0, per: 0, open: 0 }; (s.transactions || []).filter(t => t.date.slice(0, 7) === m && Number(t.amount) > 0).forEach(t => { a.n++; if (t.decision === 'business' || t.decision === 'filed') a.biz += Number(t.amount); else if (t.decision === 'personal') a.per += Number(t.amount); else a.open++; }); });
+      const purch = Object.entries(pAcc).filter(([, a]) => a.n).map(([k, a]) => [k, String(a.n), money(r2(a.biz)), money(r2(a.per)), a.open ? `${a.open} to answer` : '']);
+      const start = `${m}-01`, end = monthEnd(m), prevEnd = monthEnd(addMonths(m, -1));
+      const addK = owedToK.filter(x => x.date.slice(0, 7) === m), repK = owedToK.filter(x => x.repaidAt && x.repaidAt.slice(0, 7) === m);
+      const kPay = c.out.filter(t => outType(t) === "Keith's pay"), rem = c.out.filter(t => outType(t) === 'CRA payroll remittance');
+      const kPaid = r2(kPay.reduce((a, t) => a + t.amount, 0)), remPaid = r2(rem.reduce((a, t) => a + t.amount, 0));
+      const hasBank = c.st.some(s => (s.statement || {}).type === 'bank');
+      const recNet = c.fused.net != null ? c.fused.net : c.sched.net, recRemit = c.fused.remit != null ? c.fused.remit : c.sched.remit;
+      const srcOf = k => c.fused[k] != null ? 'Fused' : 'schedule', anyF = ['net', 'gross', 'remit'].some(k => c.fused[k] != null);
+      return [
+        { head: name, big: true, newPage: true, bigSub: `Monthly accounting, ${monthName(m)}: ${start} to ${end}` },
+        Object.assign({ head: 'PROFIT OR LOSS' }, kv([
+          [`Revenue before GST (ServiceMonster${c.jobs != null ? ', ' + c.jobs + ' jobs' : ''})`, money(c.rev)],
+          ['Business expenses before GST', money(-c.exp)],
+          ['Profit before owner pay', money(profit)],
+          [`Keith's pay, full cost to the business (${c.fused.gross != null ? 'as recorded with Fused' : 'payroll schedule'})`, money(-c.payCost)],
+          [net == null ? 'Net profit or loss' : net >= 0 ? 'Net profit for the month' : 'Net loss for the month', money(net)],
+        ], [2, 4])),
+        Object.assign({ head: 'GST' }, kv([
+          ['GST collected on revenue (ServiceMonster)', money(c.gstIn)],
+          ['GST paid on business expenses (input tax credits)', money(-sumGst(c.ex))],
+          ['Net GST owing for the month', c.gstIn == null ? 'n/a' : money(r2(c.gstIn - sumGst(c.ex)))],
+        ], [2])),
+        { head: 'DEPOSITS BY TYPE', intro: hasBank ? [`Revenue including GST was ${money(c.rev == null ? null : r2(c.rev + (c.gstIn || 0)))}; deposits are money that reached the bank this month, so timing differs.`] : [], empty: 'No bank statement for this month has been read yet.',
+          cols: [{ label: 'Type', w: 4 }, { label: 'Count', w: 0.8, align: 'right' }, { label: 'Amount', w: 1.4, align: 'right' }],
+          rows: Object.entries(depBy).sort((a, b) => b[1].a - a[1].a).map(([k, v]) => [k, String(v.n), money(r2(v.a))]), total: c.dep.length ? ['Total deposits', String(c.dep.length), money(r2(c.dep.reduce((a, t) => a + t.amount, 0)))] : null },
+        { head: 'EXPENSES BY TYPE', empty: 'No expenses filed for this month yet.',
+          cols: [{ label: 'Category', w: 3.4 }, { label: 'Items', w: 0.7, align: 'right' }, { label: 'Before GST', w: 1.2, align: 'right' }, { label: 'GST', w: 1, align: 'right' }, { label: 'Total', w: 1.2, align: 'right' }],
+          rows: catRows, total: c.ex.length ? ['Total', String(c.ex.length), money(c.exp), money(sumGst(c.ex)), money(sumAmt(c.ex))] : null },
+        { head: 'PURCHASES ON EACH CARD AND ACCOUNT', intro: ['Every purchase on the statements this month, split into business (in the expenses) and personal (not).'], empty: 'No card or bank statements for this month yet.',
+          cols: [{ label: 'Card or account', w: 3.2 }, { label: 'Lines', w: 0.7, align: 'right' }, { label: 'Business', w: 1.2, align: 'right' }, { label: 'Personal', w: 1.2, align: 'right' }, { label: '', w: 1.1, align: 'right' }], rows: purch },
+        Object.assign({ head: 'OWED TO KEITH (BUSINESS PURCHASES ON HIS PERSONAL CARD)' }, kv([
+          [`Balance owed at ${fmtDate(prevEnd)}`, money(owedBal(prevEnd))],
+          ...addK.map(x => [`  ${x.date}  ${x.vendor}`, money(x.amount)]),
+          [`Added this month (${addK.length})`, money(sumAmt(addK))],
+          ['Paid back to Keith this month', money(-sumAmt(repK))],
+          [`Balance owed at ${fmtDate(end)}`, money(owedBal(end))],
+        ], [addK.length + 1, addK.length + 3])),
+        Object.assign({ head: "KEITH'S PAYROLL: TAKEN VS RECORDED", intro: [anyF ? 'Recorded = the figures Keith entered from Fused\'s payroll for this month (schedule where not entered).' : `Recorded = Penny's payroll schedule ($${OWNER_PAY.toLocaleString()} take-home on the 15th and last day, ${c.days.length} paydays). Enter Fused's actual figures on Penny's desk to replace it.`] }, kv([
+          [`Take-home pay recorded (${srcOf('net')})`, money(recNet)],
+          [hasBank ? `Take-home pay taken from the bank (${kPay.length} payment${kPay.length === 1 ? '' : 's'})` : 'Take-home pay taken from the bank', hasBank ? money(kPaid) : 'no bank statement'],
+          [hasBank ? (kPaid > recNet + 0.5 ? 'Taken over what is recorded' : kPaid < recNet - 0.5 ? 'Taken under what is recorded' : 'Taken matches recorded') : 'Difference', hasBank ? money(r2(kPaid - recNet)) : 'n/a'],
+          [`CRA payroll remittance due (${srcOf('remit')})`, money(recRemit)],
+          [hasBank ? `CRA payroll remittances paid from the bank (${rem.length})` : 'CRA payroll remittances paid', hasBank ? money(remPaid) : 'no bank statement'],
+          ['Remittance difference', hasBank ? money(r2(remPaid - recRemit)) : 'n/a'],
+          [`Gross pay (${srcOf('gross')})`, money(c.fused.gross != null ? c.fused.gross : c.sched.gross)],
+        ], [2, 5])),
+        ...(kPay.length || rem.length ? [{ head: 'PAYROLL PAYMENTS SEEN IN THE BANK', cols: [{ label: 'Date', w: 1.1 }, { label: 'Description', w: 4 }, { label: 'Type', w: 2 }, { label: 'Amount', w: 1.2, align: 'right' }], rows: kPay.concat(rem).sort((a, b) => a.date.localeCompare(b.date)).map(t => [t.date, t.description, outType(t), money(t.amount)]) }] : []),
+      ];
+    });
+    const MC = Object.fromEntries(months.map(m => [m, monthCalc(m)]));
+    const tot = f => { const v = months.map(f); return v.some(x => x == null) ? null : r2(v.reduce((a, b) => a + b, 0)); };
+    const profitOf = m => MC[m].rev == null ? null : r2(MC[m].rev - MC[m].exp), netOf = m => profitOf(m) == null ? null : r2(profitOf(m) - MC[m].payCost);
     const plRows = [
       ['Revenue, before GST (ServiceMonster)', ...months.map(m => money(revOf(m))), money(revTotal)],
       ...cats.map(c => ['  ' + c, ...months.map(m => money(sumNet(by(m, c)))), money(sumNet(items.filter(x => (x.category || 'Other') === c)))]),
       ['Total expenses, before GST', ...months.map(m => money(sumNet(by(m)))), money(expTotal)],
-      ['Net profit before owner pay', ...months.map(m => { const r = revOf(m); return r == null ? 'n/a' : money(r2(r - sumNet(by(m)))); }), revTotal == null ? 'n/a' : money(r2(revTotal - expTotal))],
+      ['Profit before owner pay', ...months.map(m => money(profitOf(m))), money(tot(profitOf))],
+      ["  Keith's pay, full cost (gross + business CPP)", ...months.map(m => money(-MC[m].payCost)), money(-tot(m => MC[m].payCost))],
+      ['Net profit or loss', ...months.map(m => money(netOf(m))), money(tot(netOf))],
     ];
     const pdf = () => HP_EXPENSE_PDF.buildReport({
-      title: `Accountant package: ${span}`, sub: `Prepared by Penny, ${made}`,
+      title: `Monthly accounting: ${span}`, sub: `Prepared by Penny, ${made}`,
       summary: [
         { label: 'Revenue before GST', value: money(revTotal) },
         { label: 'Expenses before GST', value: money(expTotal) },
@@ -4824,14 +4936,17 @@ window.HP_OFFICE_DATA = {"generatedAt":"2026-11-16T09:01:02","capacity":{"from":
         { label: 'Bank deposits', value: deposits.length ? money(depTotal) : 'none read' },
       ],
       sections: [
-        { head: 'PROFIT AND LOSS BY MONTH', intro: ["Keith's salary is paid through payroll and is not included here."], cols: mcols, rows: plRows, bold: [0, plRows.length - 2, plRows.length - 1] },
+        { head: 'PROFIT AND LOSS BY MONTH', intro: ["Keith's pay uses the figures entered from Fused where given, otherwise his payroll schedule."], cols: mcols, rows: plRows, bold: [0, plRows.length - 4, plRows.length - 3, plRows.length - 1] },
         { head: 'GST', cols: mcols, rows: [
           ['GST paid on business expenses (ITCs)', ...months.map(m => money(sumGst(by(m)))), money(gstPaid)],
-          ['GST on revenue (5% of revenue, estimate)', ...months.map(m => { const r = revOf(m); return r == null ? 'n/a' : money(r2(r * 0.05)); }), revTotal == null ? 'n/a' : money(r2(revTotal * 0.05))],
+          ['GST collected on revenue (ServiceMonster)', ...months.map(m => money(MC[m].gstIn)), money(tot(m => MC[m].gstIn))],
+          ['Net GST owing', ...months.map(m => MC[m].gstIn == null ? 'n/a' : money(r2(MC[m].gstIn - sumGst(by(m))))), money(tot(m => MC[m].gstIn == null ? null : r2(MC[m].gstIn - sumGst(by(m)))))],
         ] },
+        ...monthPages,
+        { head: 'DETAIL', big: true, newPage: true, bigSub: `Every deposit, owed item and expense, ${span}` },
         { head: 'BANK DEPOSITS', intro: deposits.length ? [`${deposits.length} deposits, ${money(depTotal)}. By month: ${months.map(m => `${short(m)} ${money(r2(deposits.filter(t => t.date.slice(0, 7) === m).reduce((a, t) => a + t.amount, 0)))}`).join(', ')}.`] : [], empty: 'No bank statements for these months have been read yet.',
-          cols: [{ label: 'Date', w: 1.1 }, { label: 'Description', w: 4 }, { label: 'Account', w: 2 }, { label: 'Amount', w: 1.2, align: 'right' }],
-          rows: deposits.map(t => [t.date, t.description, t.account, money(t.amount)]), total: deposits.length ? ['', 'Total deposits', '', money(depTotal)] : null },
+          cols: [{ label: 'Date', w: 1.1 }, { label: 'Description', w: 4 }, { label: 'Type', w: 2 }, { label: 'Amount', w: 1.2, align: 'right' }],
+          rows: deposits.map(t => [t.date, t.description, depType(t), money(t.amount)]), total: deposits.length ? ['', 'Total deposits', '', money(depTotal)] : null },
         { head: 'BUSINESS PURCHASES PAID PERSONALLY (OWED TO THE OWNER)', intro: ["Business expenses paid on a personal card or account. They are included in the expenses above; the business owes them back."], empty: 'None in these months.',
           cols: [{ label: 'Date', w: 1.1 }, { label: 'Vendor', w: 3 }, { label: 'Category', w: 2.4 }, { label: 'Paid by', w: 1 }, { label: 'Amount', w: 1.1, align: 'right' }, { label: 'GST', w: 0.9, align: 'right' }],
           rows: paidPersonally.map(x => [d10(x.date), x.vendor, x.category || 'Other', x.reimburse, money(x.amount), money(x.gst)]), total: paidPersonally.length ? ['', 'Total', '', '', money(sumAmt(paidPersonally)), money(sumGst(paidPersonally))] : null },
@@ -4852,28 +4967,42 @@ window.HP_OFFICE_DATA = {"generatedAt":"2026-11-16T09:01:02","capacity":{"from":
         'Revenue is from ServiceMonster: jobs count in the month they were done. Revenue and expenses are before GST.',
         'Expenses are the receipts and statement items Keith confirmed as business. Card statements do not show GST, so 5% GST is assumed included unless the receipt showed otherwise.',
         'Payments to the credit cards and transfers between Keith\'s own accounts are left out so nothing is counted twice.',
+        ...(Object.keys(twin).length ? [`${Object.keys(twin).length} statement${Object.keys(twin).length === 1 ? ' was' : 's were'} uploaded twice; each is counted once${dupes.length ? `, and the lines filed from the second copy (in the expenses and the owed list) are left out: (${[...new Set(dupes.map(x => `${String(x.date).slice(0, 10)} ${x.vendor} ${money(x.amount)}`))].slice(0, 6).join('; ')})` : ''}.`] : []),
+        "Keith's pay: 'recorded' is what Fused ran through payroll when entered on Penny's desk, otherwise Penny's schedule. 'Taken' is what the bank statements show was paid to Keith.",
         ...(waiting ? [`${waiting} statement line${waiting === 1 ? ' is' : 's are'} still waiting for Keith's answer (business or personal) and ${waiting === 1 ? 'is' : 'are'} not included.`] : []),
         ...(cats.includes('Meals (50% deductible)') ? ['Meals are shown in full; only 50% is deductible.'] : []),
         ...(revKnown ? [] : ['Revenue is n/a for a month Penny does not have ServiceMonster figures for yet.']),
       ],
     });
-    const fname = `Home-Pros-Accountant-Package-${packFrom}${packTo !== packFrom ? '-to-' + packTo : ''}.pdf`;
+    const fname = `Home-Pros-Monthly-Accounting-${packFrom}${packTo !== packFrom ? '-to-' + packTo : ''}.pdf`;
 
     // on screen
     const opt = sel => { const out = []; for (let m = addMonths(cur, -23); m <= cur; m = addMonths(m, 1)) out.push(`<option value="${m}" ${m === sel ? 'selected' : ''}>${monthName(m)}</option>`); return out.reverse().join(''); };
     const head = `<tr><th></th>${months.map(m => `<th class="num">${esc(short(m))}</th>`).join('')}<th class="num">Total</th></tr>`;
     const tr = (r, b) => `<tr class="${b ? 'plb plr' : ''}">${r.map((v, i) => `<td class="${i ? 'num' : (String(v).startsWith('  ') ? 'pli' : '')}">${esc(String(v).trim())}</td>`).join('')}</tr>`;
     $('panel').innerHTML = `<div class="report expmonths pl pack">
-      <h3>FOR THE ACCOUNTANT</h3>
+      <h3>MONTHLY ACCOUNTING</h3>
       <div class="q"><p>From <select id="pkFrom">${opt(packFrom)}</select> to <select id="pkTo">${opt(packTo)}</select></p></div>
       ${waiting ? `<p class="warnline">${waiting} statement line${waiting === 1 ? '' : 's'} in these months still need${waiting === 1 ? 's' : ''} your answer (business or personal). They're left out until you answer. <button class="qa" id="pkGo">Go through them</button></p>` : ''}
       ${!used.some(s => (s.statement || {}).type === 'bank') ? `<p class="warnline">No bank statements for these months yet. Upload them on the Statements page so I can list the deposits.</p>` : ''}
       <div class="kpis"><div>Revenue<br><span class="big">${money(revTotal)}</span></div><div>Expenses<br><span class="big">${money(expTotal)}</span></div><div>GST paid<br><span class="big">${money(gstPaid)}</span></div><div>Bank deposits<br><span class="big">${deposits.length ? money(depTotal) : '—'}</span></div></div>
-      <table class="pltab">${head}${plRows.map((r, k) => tr(r, k === 0 || k >= plRows.length - 2)).join('')}</table>
+      <table class="pltab">${head}${plRows.map((r, k) => tr(r, k === 0 || k === plRows.length - 4 || k === plRows.length - 3 || k === plRows.length - 1)).join('')}</table>
       <p class="soon">Paid personally, owed to you: <b>${money(sumAmt(paidPersonally))}</b> (${paidPersonally.length}). Personal on business cards, owed to the business: <b>${money(sumAmt(owedToBiz))}</b> (${owedToBiz.length}). ${used.length} statement${used.length === 1 ? '' : 's'} used.</p>
+      <div class="q"><h4>KEITH'S PAYROLL AS RECORDED WITH FUSED</h4>
+        <p class="small">Enter what Fused ran through payroll each month (from their payroll register), so I can balance it against what you actually took from the bank. Left empty, I use your schedule: ${$$(OWNER_PAY)} take-home on the 15th and last day.</p>
+        <table class="pktab"><tr><th>Month</th><th>Take-home (net)</th><th>Gross</th><th>CRA remittance</th></tr>${months.map(m => { const f = pay[m] || {}; const inp = k => `<input type="number" step="0.01" inputmode="decimal" data-pm="${m}" data-pk="${k}" value="${f[k] != null ? esc(String(f[k])) : ''}" placeholder="${esc(String(monthCalc(m).sched[k]))}">`; return `<tr><td>${esc(short(m))}</td><td>${inp('net')}</td><td>${inp('gross')}</td><td>${inp('remit')}</td></tr>`; }).join('')}</table>
+        <div class="qbtns"><button class="qa" id="pkPaySave">Save payroll figures</button> <span id="pkPayMsg" class="small"></span></div></div>
       <div class="q send"><button class="qa" id="pkPdf">Download the PDF</button> <button class="qa send" id="pkMail">Email it to Fused Accounting</button> <span id="pkStatus" class="small"></span></div>
       <div id="pkAsk"></div>
-      <p class="soon">The PDF has the P&amp;L by month, GST, every bank deposit, the business purchases you paid personally, personal purchases on the business cards, every expense, and the list of statements used.</p></div>`;
+      <p class="soon">The PDF has a summary, then a page for each month (profit or loss, GST, deposits by type, expenses by type, purchases on each card, what the business owes you, and your payroll taken vs recorded), then every deposit, the business purchases you paid personally, personal purchases on the business cards, every expense, and the list of statements used.</p></div>`;
+    $('pkPaySave').onclick = async () => {
+      const next = {};
+      $('panel').querySelectorAll('input[data-pm]').forEach(i => { const v = i.value.trim(); if (v !== '' && !isNaN(Number(v))) { (next[i.dataset.pm] = next[i.dataset.pm] || {})[i.dataset.pk] = Math.round(Number(v) * 100) / 100; } });
+      try {
+        await L.change('penny', 'payroll', d => { d.months = d.months || {}; for (const m of months) { if (next[m]) d.months[m] = next[m]; else delete d.months[m]; } });
+        try { A.select(); } catch (e) { } accountantPack();
+      } catch (e) { $('pkPayMsg').textContent = " Couldn't save just now. Try again."; }
+    };
     $('pkFrom').onchange = () => { packFrom = $('pkFrom').value; accountantPack(); };
     $('pkTo').onchange = () => { packTo = $('pkTo').value; accountantPack(); };
     if ($('pkGo')) $('pkGo').onclick = () => { const s = used.find(x => (x.transactions || []).some(t => !t.decision && inRange(t.date))); if (s) stmtInterview(s.id); };

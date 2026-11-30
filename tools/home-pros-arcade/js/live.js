@@ -111,6 +111,8 @@
     },
     /* Money between Keith/Hannah and the business: penny/owed = {items:[{id, date, vendor, amount, who, direction:'toKeith'|'toBusiness', statementId, repaidAt}]} */
     async owed() { return read('owed', 'penny'); },
+    /* What Fused actually ran through payroll, entered by Keith: penny/payroll = {months: {'YYYY-MM': {net, gross, remit}}} */
+    async payroll() { return read('payroll', 'penny'); },
     async addOwed(items) {
       const db = await timeout(dbP, 6000);
       if (!db) throw { code: 'unavailable' };
