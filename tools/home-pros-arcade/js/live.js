@@ -21,6 +21,14 @@
   const listeners = [];
   let inboxSub = null, lastInbox;
 
+  // Two expenses are the same one when the day, the amount and the vendor match (the same bill next month has another date).
+  const vkey = v => String(v || '').toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 8);
+  function sameExpense(a, b) {
+    if (!a || !b || String(a.date || '').slice(0, 10) !== String(b.date || '').slice(0, 10)) return false;
+    if (Math.abs(Number(a.amount || 0) - Number(b.amount || 0)) >= 0.005) return false;
+    const x = vkey(a.vendor), y = vkey(b.vendor);
+    return !x || !y || x === y || x.startsWith(y.slice(0, 5)) || y.startsWith(x.slice(0, 5));
+  }
   async function read(id, col) {
     const db = await timeout(dbP, 10000);
     if (!db) return undefined;
@@ -105,21 +113,23 @@
       const list = ((cur.exists && cur.data().list) || []).filter(x => x.id !== doc.id);
       const t = doc.transactions || [];
       list.unshift({ id: doc.id, name: doc.name, card: (doc.statement || {}).card || '', holder: (doc.statement || {}).holder || '', period: (doc.statement || {}).period || '', uploadedAt: doc.uploadedAt,
-        count: t.length, decided: t.filter(x => x.decision).length, added: t.filter(x => x.added).length, files: (doc.files || []).length, check: doc.check || null, owner: doc.owner || '', last4: (doc.statement || {}).last4 || '', type: (doc.statement || {}).type || 'card', deposits: (doc.deposits || []).length,
+        count: t.length, decided: t.filter(x => x.decision).length, added: t.filter(x => x.added).length, files: (doc.files || []).length, check: doc.check || null, owner: doc.owner || '', last4: (doc.statement || {}).last4 || '', type: (doc.statement || {}).type || 'card', deposits: (doc.deposits || []).length, fileHash: doc.fileHash || '',
         months: [...new Set(t.concat(doc.deposits || []).map(x => String(x.date || '').slice(0, 7)).filter(m => /^\d{4}-\d\d$/.test(m)))].sort() });
       await ref.set({ list: list.slice(0, 60) });
     },
     /* Money between Keith/Hannah and the business: penny/owed = {items:[{id, date, vendor, amount, who, direction:'toKeith'|'toBusiness', statementId, repaidAt}]} */
     async owed() { return read('owed', 'penny'); },
+    sameExpense,
     /* What Fused actually ran through payroll, entered by Keith: penny/payroll = {months: {'YYYY-MM': {net, gross, remit}}} */
     async payroll() { return read('payroll', 'penny'); },
     async addOwed(items) {
       const db = await timeout(dbP, 6000);
       if (!db) throw { code: 'unavailable' };
       const ref = db.collection('penny').doc('owed'), cur = await ref.get();
-      const have = (cur.exists && cur.data().items) || [];
+      const have = ((cur.exists && cur.data().items) || []).slice();
       const ids = new Set(have.map(x => x.id));
-      await ref.set({ items: have.concat(items.filter(x => !ids.has(x.id))) });
+      for (const x of items) if (!ids.has(x.id) && !have.some(y => y.direction === x.direction && sameExpense(x, y))) { have.push(x); ids.add(x.id); }
+      await ref.set({ items: have });
     },
     async markOwedRepaid(direction, who) {
       const db = await timeout(dbP, 6000);
@@ -138,12 +148,16 @@
       await ref.set({ list: ((cur.exists && cur.data().list) || []).filter(x => x.id !== id) });
     },
     /* Add several expenses to one month at once. */
+    /* Statement lines: anything already filed (same day, amount and vendor) is skipped, never added twice. Resolves {added, skipped}. */
     async addExpenses(month, items) {
       const db = await timeout(dbP, 6000);
       if (!db) throw { code: 'unavailable' };
       const ref = db.collection('penny').doc('expenses-' + month), cur = await ref.get();
       const doc = cur.exists ? cur.data() : { month, items: [] };
-      await ref.set({ month, items: (doc.items || []).concat(items) });
+      const have = (doc.items || []).slice(), added = [], skipped = [];
+      for (const x of items) { if (have.some(y => sameExpense(x, y))) skipped.push(x); else { have.push(x); added.push(x); } }
+      if (added.length) await ref.set({ month, items: have });
+      return { added, skipped };
     },
     /* Keep an uploaded file (statement PDF or photo). Resolves {id, url} or null. */
     async storeFile(file) {
@@ -364,12 +378,15 @@
       try { const r = await assets.upload(blob); return { id: r.id, url: r.url }; } catch (e) { return null; }
     },
     /* Add one expense to penny/expenses-YYYY-MM. Resolves the month's doc. */
-    async saveExpense(item) {
+    /* One receipt. Refuses one that's already filed (same day, amount and vendor) unless Keith says it's a different purchase (force). */
+    async saveExpense(item, force) {
       const db = await timeout(dbP, 6000);
       if (!db) throw { code: 'unavailable' };
       const month = item.date.slice(0, 7), ref = db.collection('penny').doc('expenses-' + month);
       const cur = await ref.get();
       const doc = cur.exists ? cur.data() : { month, items: [] };
+      const match = (doc.items || []).find(y => sameExpense(item, y));
+      if (match && !force) throw { code: 'duplicate', match };
       const items = (doc.items || []).concat([item]);
       await ref.set({ month, items });
       return { month, items };

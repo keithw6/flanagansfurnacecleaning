@@ -1394,21 +1394,31 @@
 
   // Read each statement file on its own; anything already in the expenses (receipts or an
   // earlier statement) is marked "already filed" so it can't be counted twice.
+  const stmtSame = (a, b) => { const n = v => String(v || '').toLowerCase().replace(/[^a-z0-9]/g, ''); const A = a || {}, B = b || {};
+    return n(A.period) && n(A.period) === n(B.period) && n(A.last4) === n(B.last4) && (n(A.card).slice(0, 6) === n(B.card).slice(0, 6)) && (!n(A.holder) || !n(B.holder) || n(A.holder).slice(0, 5) === n(B.holder).slice(0, 5)); };
+  async function fileHash(file) { try { const h = await crypto.subtle.digest('SHA-256', await file.arrayBuffer()); return Array.from(new Uint8Array(h)).map(b => b.toString(16).padStart(2, '0')).join(''); } catch (e) { return ''; } }
   async function readStatements(sources, st, replaces) {
-    const L = root.HP_LIVE, docs = [];
+    const L = root.HP_LIVE, docs = [], already = [];
+    const known = ((await L.statements()) || {}).list || [];
     try {
       for (let k = 0; k < sources.length; k++) {
         const src = sources[k], label = `Statement ${k + 1} of ${sources.length}`;
         let file = src.file, kept = null;
         if (!file) { st.textContent = `${label}: opening ${src.name}...`; const r = await fetch('/_blob/' + src.assetId); file = new File([await r.blob()], src.name || 'statement.pdf', { type: r.headers.get('content-type') || 'application/pdf' }); kept = { id: src.assetId, name: src.name }; }
         st.textContent = `${label}: opening ${file.name || 'the file'}...`;
+        const hash = await fileHash(file);
+        const sameFile = hash && known.find(x => x.fileHash === hash && x.id !== replaces);
+        if (sameFile) { already.push(`${file.name} (already have it: ${sameFile.card || sameFile.name}, ${sameFile.period || ''})`); continue; }
         const part = await HP_STATEMENT.prepare(file);
         if (!part.text && !(part.images || []).length) { st.textContent = `${label}: I couldn't open ${file.name}. Skipping it.`; continue; }
         if (!kept) { const r = await L.storeFile(file); if (r) kept = { id: r.id, name: file.name || 'statement' }; }
         const got = await HP_STATEMENT.read(part, { categories: CATS, onProgress: (a, b2, n) => { st.textContent = part.text ? `${label}: reading ${file.name || 'the statement'}...` : `${label}: reading page${b2 > a ? 's' : ''} ${a}${b2 > a ? '-' + b2 : ''} of ${n}...`; } });
-        docs.push({ id: Date.now().toString(36) + k, name: file.name || 'statement', files: kept ? [kept] : [], readAs: part.text ? 'text' : 'images', uploadedAt: new Date().toISOString(), statement: got.statement, check: got.check, transactions: got.transactions, deposits: got.deposits || [], otherOut: got.otherOut || [], owner: '' });
+        const twin = known.find(x => x.id !== replaces && stmtSame(x, got.statement)) || docs.find(d => stmtSame(d.statement, got.statement));
+        if (twin) { already.push(`${file.name} (already have ${got.statement.card || 'this statement'} ${got.statement.period || ''})`); continue; }
+        docs.push({ id: Date.now().toString(36) + k, name: file.name || 'statement', fileHash: hash, files: kept ? [kept] : [], readAs: part.text ? 'text' : 'images', uploadedAt: new Date().toISOString(), statement: got.statement, check: got.check, transactions: got.transactions, deposits: got.deposits || [], otherOut: got.otherOut || [], owner: '' });
       }
-      if (!docs.length) { st.textContent = "I couldn't read any transactions from that."; return; }
+      if (already.length) say(`I already have ${already.length === 1 ? 'that statement' : already.length + ' of those statements'}, so I didn't add ${already.length === 1 ? 'it' : 'them'} again: ${already.join('; ')}.`);
+      if (!docs.length) { st.textContent = already.length ? `Nothing new: ${already.length} already uploaded.` : "I couldn't read any transactions from that."; return; }
       // already filed? (receipts and earlier statements), and the same line in two overlapping statements
       const months = [...new Set(docs.flatMap(d => d.transactions.map(t => t.date.slice(0, 7))))];
       const filed = await L.expenseMonths(months) || {};
@@ -1425,7 +1435,7 @@
       for (const d of docs) await L.saveStatement(d);
       if (replaces) await L.removeStatement(replaces);
       A.select();
-      st.textContent = `Read ${docs.length} statement${docs.length === 1 ? '' : 's'}: ${docs.reduce((a, d) => a + d.transactions.length, 0)} transactions.`;
+      st.textContent = `Read ${docs.length} statement${docs.length === 1 ? '' : 's'}: ${docs.reduce((a, d) => a + d.transactions.length, 0)} transactions.` + (already.length ? ` Skipped ${already.length} already uploaded.` : '');
       if (docs.length === 1) stmtInterview(docs[0].id, docs[0]); else stmtHome();
     } catch (e) {
       st.textContent = e && e.code === 'not_granted' ? "Reading files was turned off. Allow it in the arcade's permissions and try again." : 'Something went wrong reading the statements. Try again, or send photos of the pages.';
@@ -1525,16 +1535,17 @@
       const add = T.filter(t => t.decision === 'business' && !t.added && t.category);
       if (!add.length) return;
       $('stAdd').disabled = true; $('stMsg').textContent = ' Filing...';
-      const byMonth = {};
+      const byMonth = {}; let skippedDup = 0;
       for (const t of add) (byMonth[t.date.slice(0, 7)] = byMonth[t.date.slice(0, 7)] || []).push(t);
       try {
         const personalCard = O.business === false;
         for (const [m, l] of Object.entries(byMonth)) {
-          await root.HP_LIVE.addExpenses(m, l.map(t => ({ date: t.date, vendor: t.description, category: t.category, amount: Math.round(Number(t.amount) * 100) / 100, gst: Number(t.gst || 0),
+          const res = await root.HP_LIVE.addExpenses(m, l.map(t => ({ date: t.date, vendor: t.description, category: t.category, amount: Math.round(Number(t.amount) * 100) / 100, gst: Number(t.gst || 0),
             paidWith: O.label + (st.last4 ? ' ' + st.last4 : ''), reimburse: personalCard ? O.who : '',
             note: [t.note, personalCard ? `Paid personally by ${O.who}: owed back to ${O.who}` : '', 'From ' + (st.card || 'card') + ' statement' + (st.period ? ' ' + st.period : '')].filter(Boolean).join('. '),
             photoId: '', statementId: stmt.id, enteredIn: 'statement', enteredAt: new Date().toISOString() })));
           l.forEach(t => { t.added = true; });
+          if (res && res.skipped) skippedDup += res.skipped.length;
         }
         const owed = [];
         if (personalCard) add.forEach((t, k) => owed.push({ id: stmt.id + '-' + T.indexOf(t), date: t.date, vendor: t.description, amount: Math.round(Number(t.amount) * 100) / 100, who: O.who, direction: 'toKeith', statementId: stmt.id }));
@@ -1543,7 +1554,7 @@
         await root.HP_LIVE.saveStatement(stmt);
         A.select();
         drawStmt();
-        say(`Filed ${add.length} business item${add.length === 1 ? '' : 's'}, ${$$(sum(add))}, into ${Object.keys(byMonth).map(monthName).join(', ')}.` + (personalCard ? ` The business now owes you ${$$(sum(add))} for these. It's on the "owed" list on the Card statements page.` : '') + (persOnBiz.length ? ` ${$$(sum(persOnBiz))} of personal purchases on the business card is listed as owed to the business.` : ''));
+        say((skippedDup ? `${skippedDup} ${skippedDup === 1 ? 'was' : 'were'} already filed, so I didn't add ${skippedDup === 1 ? 'it' : 'them'} again. ` : '') + `Filed ${add.length - skippedDup} business item${add.length - skippedDup === 1 ? '' : 's'}, ${$$(sum(add))}, into ${Object.keys(byMonth).map(monthName).join(', ')}.` + (personalCard ? ` The business now owes you ${$$(sum(add))} for these. It's on the "owed" list on the Card statements page.` : '') + (persOnBiz.length ? ` ${$$(sum(persOnBiz))} of personal purchases on the business card is listed as owed to the business.` : ''));
       } catch (e) { $('stAdd').disabled = false; $('stMsg').textContent = " Couldn't save just now. Try again in a minute."; }
     };
     const back = keep != null ? P.querySelector(`.q.tx[data-ti="${keep}"]`) : null;
@@ -2239,7 +2250,16 @@ Accounts assistant, Home Pros Group`;
       const item = { date: R.date, vendor: R.vendor.trim(), category: R.category, amount: Math.round(Number(R.total) * 100) / 100, gst: Math.round(Number(R.gst || 0) * 100) / 100,
         paidWith: R.paidWith, note: R.note.trim(), photoId: photo ? photo.id : '', enteredIn: 'arcade', enteredAt: new Date().toISOString() };
       try {
-        const doc = await root.HP_LIVE.saveExpense(item);
+        let doc;
+        try { doc = await root.HP_LIVE.saveExpense(item, R.forceDup); }
+        catch (e) {
+          if (!(e && e.code === 'duplicate')) throw e;
+          const m = e.match;
+          $('rsaved').innerHTML = ` <b>Already filed:</b> ${esc(m.vendor)}, ${$$(m.amount)} on ${esc(fmtDate(String(m.date).slice(0, 10)))}. I didn't add it again. <button class="qa" id="rdupOk" type="button">It's a different purchase, file it</button>`;
+          $('rdupOk').onclick = () => { R.forceDup = true; $('rsave').onclick(); };
+          say("That receipt is already filed, so I left it out. If it really is a second purchase, tap the button and I'll file it.");
+          return;
+        }
         if (ledger && (!ledger.expenses || ledger.expenses.month === doc.month)) ledger.expenses = doc;
         A.select();
         const monthTotal = doc.items.reduce((s2, x) => s2 + Number(x.amount || 0), 0);
