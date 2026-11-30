@@ -4227,15 +4227,18 @@ window.HP_OFFICE_DATA = {"generatedAt":"2026-11-16T09:01:02","capacity":{"from":
   }
 
   /* ------------------------------------------------ Accounting desk (Penny) */
-  let ledger = null;
+  let ledger = null, ledgerAt = 0;
   const $$ = n => '$' + Number(n || 0).toLocaleString('en-CA', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const pct = (a, b) => b ? Math.round((a - b) / b * 100) : null;
   async function loadLedger() {
-    if (ledger) return ledger;
+    // re-read every couple of minutes, so an arcade left open for days still shows the latest nightly brief
+    if (ledger && Date.now() - ledgerAt < 120000) return ledger;
+    ledgerAt = Date.now();
     const snap = (window.HP_OFFICE_DATA || {}).penny || null;
-    ledger = { brief: snap, expenses: null, fromSnapshot: !!snap, marks: { jobs: {} }, accounts: { commercial: [], notCommercial: [] }, live: false };
-    const month = (snap ? snap.date : new Date().toISOString()).slice(0, 7);
+    const month = nowMonth();
     const L = root.HP_LIVE ? await root.HP_LIVE.penny(month) : undefined;
+    if (ledger && ledger.live && !(L && L.brief)) return ledger;   // couldn't reach the database just now: keep what we had
+    ledger = { brief: snap, expenses: null, fromSnapshot: !!snap, marks: { jobs: {} }, accounts: { commercial: [], notCommercial: [] }, live: false };
     if (L && L.brief) ledger = { brief: L.brief, expenses: L.expenses, fromSnapshot: false, marks: L.marks, accounts: L.accounts, live: true };
     else if (L) Object.assign(ledger, { marks: L.marks, accounts: L.accounts, live: true });
     applyAnswers();
