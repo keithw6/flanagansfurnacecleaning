@@ -6293,7 +6293,8 @@ ${c.ctx || '(the records could not be loaded in this view)'}`;
   /* ------------------------------------------------ Max: contact list and social post drafts */
   const NETS = { facebook: 'Facebook · Home Pros Group', 'hpg-linkedin': 'LinkedIn · Home Pros Group page', 'keith-linkedin': 'LinkedIn · Keith (personal)' };
   const NET_URL = { facebook: 'https://www.facebook.com/', 'hpg-linkedin': 'https://www.linkedin.com/', 'keith-linkedin': 'https://www.linkedin.com/feed/' };
-  const TYPES = { pm: 'Property manager', agent: 'Real estate agent' };
+  const TYPES = { pm: 'Property manager', agent: 'Real estate agent', duct: 'Duct cleaning (Kwick)', dryer: 'Dryer vent cleaning (Kwick)' };
+  const KWICK = t => t === 'duct' || t === 'dryer';
   let mx = null, mxTab = 'contacts', mxType = 'all', mxArea = '', mxFind = '';
   async function maxDesk(tab) {
     const id = clear();
@@ -6382,29 +6383,29 @@ ${c.ctx || '(the records could not be loaded in this view)'}`;
     } else {
       const areas = [...new Set(all.map(c => c.area).filter(Boolean))].sort();
       const f = mxFind.toLowerCase();
-      const rows = all.filter(c => (mxType === 'all' || c.type === mxType) && (!mxArea || c.area === mxArea)
+      const rows = all.filter(c => (mxType === 'all' || c.type === mxType || (mxType === 'kwick' && KWICK(c.type)) || (mxType === 'local' && !KWICK(c.type))) && (!mxArea || c.area === mxArea)
         && (!f || [c.name, c.company, c.email, c.phone, c.area].join(' ').toLowerCase().includes(f)))
         .sort((a, b) => String(b.addedAt || '').localeCompare(String(a.addedAt || '')) || String(a.company || a.name).localeCompare(String(b.company || b.name)));
       const cnt = t => all.filter(c => c.type === t).length, lr = mx.prospects.lastRun;
       P.innerHTML = `<div class="report maxd">${tabs}
-        <h3>PROPERTY MANAGERS AND AGENTS</h3>
-        <p class="small">${cnt('pm')} property managers · ${cnt('agent')} real estate agents. Only the name, phone, email and area they serve, from their own public business pages. Never listings.${lr ? ` Last run ${esc(fmtDate(String(lr.date || '').slice(0, 10)))}: ${esc(String(lr.added || 0))} added${lr.areas ? ` (${esc(lr.areas)})` : ''}.` : ''}</p>
-        <div class="mfilter"><select id="mType"><option value="all">Everyone</option><option value="pm"${mxType === 'pm' ? ' selected' : ''}>Property managers</option><option value="agent"${mxType === 'agent' ? ' selected' : ''}>Real estate agents</option></select>
+        <h3>CONTACT LISTS</h3>
+        <p class="small"><b>Kwick Connector prospects:</b> ${cnt('duct')} duct cleaning · ${cnt('dryer')} dryer vent cleaning (companies, owners and staff). <b>Local referrals:</b> ${cnt('pm')} property managers · ${cnt('agent')} real estate agents. Public business details only.${lr ? ` Last run ${esc(fmtDate(String(lr.date || '').slice(0, 10)))}: ${esc(String(lr.added || 0))} added${lr.areas ? ` (${esc(lr.areas)})` : ''}.` : ''}</p>
+        <div class="mfilter"><select id="mType">${[['all', 'Everyone'], ['kwick', 'Kwick Connector prospects'], ['duct', '· Duct cleaning'], ['dryer', '· Dryer vent cleaning'], ['local', 'Local referrals'], ['pm', '· Property managers'], ['agent', '· Real estate agents']].map(([v, l]) => `<option value="${v}"${mxType === v ? ' selected' : ''}>${l}</option>`).join('')}</select>
           <select id="mArea"><option value="">All areas</option>${areas.map(a => `<option${a === mxArea ? ' selected' : ''}>${esc(a)}</option>`).join('')}</select>
           <input id="mFind" type="search" placeholder="Search name, company, email" value="${esc(mxFind)}">
           <button class="qa" id="mCsv"${rows.length ? '' : ' disabled'}>Download (CSV)</button> <span class="small" id="mMsg"></span></div>
         ${rows.length ? `<div class="mtable"><table><tr><th>Who</th><th>Phone</th><th>Email</th><th>Area</th><th></th></tr>
-          ${rows.map(c => `<tr><td><b>${esc(c.name || c.company)}</b>${c.name && c.company ? `<small>${esc(c.company)}</small>` : ''}<small>${esc(TYPES[c.type] || '')}${c.source ? ` · <a href="${esc(c.source)}" target="_blank" rel="noopener noreferrer">source</a>` : ''}</small></td>
+          ${rows.map(c => `<tr><td><b>${esc(c.name || c.company)}</b>${c.name && c.company ? `<small>${esc(c.company)}</small>` : ''}<small>${esc([c.role, TYPES[c.type]].filter(Boolean).join(' · '))}${c.website ? ` · <a href="${esc(c.website)}" target="_blank" rel="noopener noreferrer">website</a>` : ''}${c.profile ? ` · <a href="${esc(c.profile)}" target="_blank" rel="noopener noreferrer">${/linkedin/i.test(c.profile) ? 'LinkedIn' : /facebook/i.test(c.profile) ? 'Facebook' : 'profile'}</a>` : ''}${c.source ? ` · <a href="${esc(c.source)}" target="_blank" rel="noopener noreferrer">source</a>` : ''}</small></td>
             <td>${c.phone ? `<a href="tel:${esc(mxDigits(c.phone))}">${esc(c.phone)}</a>` : ''}</td><td>${c.email ? `<a href="mailto:${esc(c.email)}">${esc(c.email)}</a>` : ''}</td><td>${esc(c.area || '')}</td>
             <td><button class="qa tiny no" data-rm="${esc(c.id)}" aria-label="Remove ${esc(c.name || c.company)}" title="Remove and don't add again">&times;</button></td></tr>`).join('')}</table></div>`
-        : `<div class="q"><p>${all.length ? 'Nobody matches that.' : 'The list is empty so far. Max adds to it once a day, starting with the greater Edmonton area.'}</p></div>`}
+        : `<div class="q"><p>${all.length ? 'Nobody matches that.' : 'The list is empty so far. Max adds to it once a day.'}</p></div>`}
         ${note}</div>`;
       $('mType').onchange = e => { mxType = e.target.value; drawMax(); };
       $('mArea').onchange = e => { mxArea = e.target.value; drawMax(); };
       $('mFind').oninput = e => { mxFind = e.target.value; clearTimeout(drawMax.t); drawMax.t = setTimeout(() => { drawMax(); const i = $('mFind'); i.focus(); i.setSelectionRange(i.value.length, i.value.length); }, 350); };
       $('mCsv').onclick = async () => {
         const q = v => `"${String(v == null ? '' : v).replace(/"/g, '""')}"`;
-        const csv = ['Type,Name,Company,Phone,Email,Area,Added', ...rows.map(c => [TYPES[c.type] || c.type, c.name, c.company, c.phone, c.email, c.area, String(c.addedAt || '').slice(0, 10)].map(q).join(','))].join('\r\n');
+        const csv = ['Type,Name,Role,Company,Phone,Email,Area,Website,Profile,Source,Added', ...rows.map(c => [TYPES[c.type] || c.type, c.name, c.role, c.company, c.phone, c.email, c.area, c.website, c.profile, c.source, String(c.addedAt || '').slice(0, 10)].map(q).join(','))].join('\r\n');
         const ok = await root.HP_LIVE.downloadText(`home-pros-contacts-${new Date().toISOString().slice(0, 10)}.csv`, csv);
         $('mMsg').textContent = ok ? ' Saved.' : " Couldn't save the file here.";
       };
@@ -6434,7 +6435,7 @@ ${c.ctx || '(the records could not be loaded in this view)'}`;
       try {
         mx.prospects = await root.HP_LIVE.maxChange('prospects', d => {
           d.contacts = (d.contacts || []).filter(x => x.id !== c.id);
-          d.removed = [...new Set([...(d.removed || []), ...[c.email && c.email.toLowerCase(), mxDigits(c.phone)].filter(Boolean)])];
+          d.removed = [...new Set([...(d.removed || []), ...[c.email && c.email.toLowerCase(), mxDigits(c.phone), c.profile && c.profile.toLowerCase()].filter(Boolean)])];
         });
         mx.prospects.contacts = mx.prospects.contacts || [];
         drawMax();

@@ -16,14 +16,22 @@ Doc shape:
 
 ```
 {
-  "contacts": [ {"id", "type": "pm" | "agent", "name", "company", "phone", "email", "area", "source", "addedAt"} ],
+  "contacts": [ {"id", "type": "pm" | "agent" | "duct" | "dryer", "name", "company", "phone", "email", "area", "source", "addedAt",
+                  and for "duct" / "dryer" only: "role", "website", "profile"} ],
   "removed":  [ lowercase emails and 10-digit phones Keith removed: never add these again ],
   "done":     [ short keys of searches already worked, e.g. "pm|St. Albert", "agent|Sherwood Park|RE/MAX" ],
   "lastRun":  {"date": "YYYY-MM-DD", "added": n, "areas": "St. Albert, Morinville", "note": "one short line"}
 }
 ```
 
-Keith's rules (do not bend these):
+There are two lists in this one doc:
+- **Local referrals** (`pm`, `agent`): Edmonton-area property managers and real estate agents who
+  can send Home Pros cleaning jobs. Rules and steps below (1 to 7).
+- **Kwick Connector prospects** (`duct`, `dryer`): air duct cleaning and dryer vent cleaning
+  companies, their owners and their staff, anywhere, as potential customers for Keith's Kwick
+  Connector system. See "Part 1K" below; it has its own rules.
+
+Keith's rules for the local referral list (do not bend these):
 
 - **Only these fields:** the person's name, their company or brokerage, their business phone, their
   business email, and the general area they serve. Nothing else: no home addresses, no photos, no
@@ -72,7 +80,7 @@ How to work:
    Leduc, Beaumont, Fort Saskatchewan, Devon, Morinville, Gibbons, Nisku, Acheson.
    Keith will say when to go further out (Red Deer, Camrose, Wetaskiwin, Westlock and so on).
    Use `done` to see where you left off.
-3. Then add **about 15 new contacts** (fewer when the email digging took the run's time), always
+3. Then add **about 10 new local contacts** (fewer when the email digging took the run's time), always
    trying for the person's own email as in 1b: roughly half property managers (residential rental and
    condo management companies, and their individual property managers when the company lists
    them), half real estate agents (brokerage team pages: RE/MAX, Royal LePage, Century 21,
@@ -90,6 +98,41 @@ How to work:
    (e.g. base36 time plus 3 random characters). `addedAt` = now (ISO).
 7. Write the doc back with the new contacts appended, `done` updated and `lastRun` set.
    If WebSearch doesn't work at all, write `lastRun` with added 0 and the note saying what failed.
+
+## Part 1K: Kwick Connector prospects (types "duct" and "dryer")
+
+Keith sells the **Kwick Connector system** to air duct cleaning and dryer vent cleaning
+businesses. Every run, after the local list, add **about 15 new prospects**: companies that do air
+duct cleaning (`duct`) or dryer vent cleaning (`dryer`; a company doing both is `duct`), and the
+people at them (owners, managers, technicians, sales staff).
+
+Where to look (public pages only, found by web search):
+- Company websites (About, Team, Contact pages), Google Business listings, local directories,
+  chamber of commerce and BBB listings, industry association member directories (for example
+  NADCA's public member search) and trade-show exhibitor lists.
+- **Facebook:** public business pages (their About section) and public posts naming staff. Never
+  log in, never join or read private groups, never message anyone.
+- **LinkedIn:** public company pages and public profiles that show up in web search results
+  (search like `site:linkedin.com/in "duct cleaning" Edmonton owner`). Record the person's
+  name, title and company from the search result or public page, and the profile link in
+  `profile`. Never log in, never send connection requests or messages.
+
+Fields: `name` (the person, or the company when you have no person), `role` ("Owner",
+"Operations manager", "Technician", ...), `company`, `phone` and `email` (only ones the person or
+company published for business; never guessed or built from a pattern, never from email-finder or
+data-broker sites), `website`, `profile` (their public LinkedIn or Facebook link, if any), `area`
+("Edmonton, AB", "Calgary, AB", "Vancouver, BC", "Denver, CO"), `source` (the page the details
+came from). A prospect needs at least one way to reach them: a phone, an email, or a profile link.
+No home addresses, no personal social details, nothing about their family or private life.
+
+Order: Alberta first (Edmonton, Calgary, Red Deer, Lethbridge, Grande Prairie, Fort McMurray,
+Medicine Hat, then smaller towns), then Saskatchewan, British Columbia, Manitoba, Ontario, the
+rest of Canada, then the United States. Keith can change the order. Track it in `done` with keys
+like `kwick|duct|Calgary`, `kwick|dryer|Red Deer`, `kwick|linkedin|Alberta owners`. For each
+company, add the company row first, then each named person with their own published contact or
+public profile. Skip duplicates (same email, same 10-digit phone, same profile link, or same
+company and name) and anything in `removed`. Put the Kwick count in
+`lastRun.kwick` (e.g. 15) and the areas in `lastRun.note`.
 
 ## Part 2: post drafts (eddie/posts)
 
