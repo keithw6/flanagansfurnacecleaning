@@ -1328,22 +1328,21 @@
     other: { label: 'Another card or account', who: 'Keith', business: null },
   };
   const guessOwner = st => { const c = (st && st.card) || '', h = (st && st.holder) || ''; if (st && st.type === 'bank') return /business|corp|ltd|inc|home pros/i.test(c + ' ' + h) ? 'bank-business' : ''; if (/master/i.test(c)) return 'personal-keith'; if (/visa/i.test(c) && /hannah/i.test(h)) return 'biz-hannah'; if (/visa/i.test(c) && /keith/i.test(h)) return 'biz-keith'; return ''; };
-  function applyOwner(o) {
-    stmt.owner = o;
+  function applyOwner(o) { applyOwnerTo(stmt, o); }
+  function applyOwnerTo(doc, o) {
+    doc.owner = o;
     const O = OWNERS[o];
-    for (const t of stmt.transactions) {
+    if (O.business === true) return askUnmatched(doc);   // business card or account: lines matching receipts are confirmed; the rest are questions
+    for (const t of doc.transactions) {
       if (t.decision === 'filed' || t.added) continue;
-      if (O.business === true) {
-        // business card: business unless it looks personal, then ask
-        if (t.business === 'personal') { t.decision = ''; t.question = `This is on the business card but looks personal${t.question ? ': ' + t.question : '.'} Was it for the business?`; }
-        else { t.decision = 'business'; if (!CATS.includes(t.category)) t.category = 'Other'; }
-      } else if (O.business === false) {
+      if (O.business === false) {
         // personal card: ask about anything that might be business; the rest is personal
         if (t.business === 'personal') t.decision = 'personal';
         else { t.decision = ''; t.question = t.question || 'Was this for the business? If so, the business owes you this back.'; }
       }
     }
   }
+
   const gstOf = (amt, how) => how === 'none' ? 0 : how === 'custom' ? null : Math.round(Number(amt) * 5 / 105 * 100) / 100;
   async function stmtHome() {
     const id = clear();
@@ -1368,7 +1367,7 @@
     const askBox = dayNow >= 7 && missing.length ? `<p class="warnline">I still need the ${esc(monthName(lastM))} statement${missing.length === 1 ? '' : 's'} for ${esc(missing.join(', '))}. Upload ${missing.length === 1 ? 'it' : 'them'} below when you have ${missing.length === 1 ? 'it' : 'them'}.</p>` : '';
     $('panel').innerHTML = `<div class="report questions stmts"><h3>BANK &amp; CARD STATEMENTS</h3>${askBox}${owedBox}
       <div class="q"><h4>UPLOAD A STATEMENT</h4>
-        <p>A Visa, Mastercard or bank statement as a PDF, or photos of its pages. I'll read every transaction, then go through them with you: business or personal, which category, and the GST. Only the business ones go into your expenses.</p>
+        <p>A bank, Visa or Mastercard statement as a PDF, or photos of its pages. <b>Several photos picked together are one statement</b>; pages you add later go onto the statement they belong to. I check every line against the receipts you've already filed: those are confirmed, and I only ask about lines with no receipt.</p>
         ${can.canRead && can.canSave ? `<label class="qa photo">Choose the statement (PDF or photos)<input id="stFile" type="file" accept="application/pdf,image/*" multiple hidden></label>` : '<p><b>Reading statements needs the arcade open in claude.ai.</b></p>'}
         <p id="stStatus" class="small"></p></div>
       ${list.length ? `<div class="q"><h4>YOUR STATEMENTS</h4><table>${list.map(x => `<tr><td><b>${esc(x.card || x.name || 'Statement')}</b>${x.last4 ? ' ···' + esc(x.last4) : ''}${x.holder ? ` <small>(${esc(x.holder)})</small>` : ''}<br><small>${esc(x.period || '')} · ${esc(x.name || '')}</small>${x.check && x.check.ok === false ? `<br><small class="warnc">Found ${$$(x.check.foundPurchases)} of ${$$(x.check.printed)} ${x.check.what === 'deposits' ? 'deposits ' : ''}printed: some lines may be missing</small>` : x.check && x.check.ok ? `<br><small class="okc">Matches the statement's ${x.check.what === 'deposits' ? 'deposit ' : ''}total</small>` : ''}</td><td>${x.decided}/${x.count} gone through${x.added ? `<br><small>${x.added} added to expenses</small>` : ''}</td><td><button class="qa" data-st="${esc(x.id)}">${x.decided < x.count ? 'Continue' : 'Open'}</button>${x.files == null || x.files > 1 ? `<br><button class="qa" data-reread="${esc(x.id)}">Read ${x.files ? 'the ' + x.files : 'the'} files separately</button>` : ''}</td></tr>`).join('')}</table></div>` : ''}
@@ -1396,49 +1395,138 @@
   // earlier statement) is marked "already filed" so it can't be counted twice.
   const stmtSame = (a, b) => { const n = v => String(v || '').toLowerCase().replace(/[^a-z0-9]/g, ''); const A = a || {}, B = b || {};
     return n(A.period) && n(A.period) === n(B.period) && n(A.last4) === n(B.last4) && (n(A.card).slice(0, 6) === n(B.card).slice(0, 6)) && (!n(A.holder) || !n(B.holder) || n(A.holder).slice(0, 5) === n(B.holder).slice(0, 5)); };
+  // Check a statement against what's already filed. Statements confirm money in and out; the receipts are the records.
+  // A line that matches a filed receipt or expense (same amount, within 5 days: cards post a few days late) is "confirmed".
+  async function matchReceipts(docs) {
+    const L = root.HP_LIVE;
+    const ms = new Set();
+    for (const d of docs) for (const t of d.transactions) { const m = t.date.slice(0, 7); ms.add(m); ms.add(addMonths(m, -1)); ms.add(addMonths(m, 1)); }
+    const filed = (await L.expenseMonths([...ms])) || {};
+    const have = Object.values(filed).flatMap(d => (d && d.items) || []);
+    // receipts another statement line already confirmed don't count twice
+    const used = new Set();
+    for (const d of docs) for (const t of d.transactions) if (t.decision === 'filed' && t.matchKey) used.add(t.matchKey);
+    const keyOf = x => `${String(x.date).slice(0, 10)}|${Number(x.amount).toFixed(2)}|${String(x.vendor || '').slice(0, 20)}|${x.enteredAt || ''}`;
+    let n = 0;
+    for (const d of docs) for (const t of d.transactions) {
+      if (t.added || t.decision === 'filed' || Number(t.amount) <= 0) continue;
+      if (t.decision && t.decision !== 'business' && t.decision !== '') continue;   // Keith already said personal / not an expense
+      const cands = have.filter(x => !used.has(keyOf(x)) && x.statementId !== d.id && Math.abs(Number(x.amount) - Number(t.amount)) < 0.01 && Math.abs(Date.parse(String(x.date).slice(0, 10)) - Date.parse(t.date)) <= 5 * 864e5)
+        .sort((a, b) => Math.abs(Date.parse(String(a.date).slice(0, 10)) - Date.parse(t.date)) - Math.abs(Date.parse(String(b.date).slice(0, 10)) - Date.parse(t.date)));
+      if (!cands.length) continue;
+      const x = cands[0]; used.add(keyOf(x));
+      t.decision = 'filed'; t.matchKey = keyOf(x); t.match = `${x.vendor}, ${String(x.date).slice(0, 10)}${x.enteredIn === 'statement' ? ' (from a statement)' : ' (receipt)'}`; n++;
+    }
+    return n;
+  }
+  // Business accounts: a line with no receipt behind it is a question for Keith, never filed on its own (bank fees excepted).
+  function askUnmatched(doc) {
+    const O = OWNERS[doc.owner];
+    if (!O || O.business !== true) return;
+    for (const t of doc.transactions) {
+      if (t.added || t.decision === 'filed' || t.decision === 'personal' || t.decision === 'skip') continue;
+      if (t.kind === 'fee' || t.kind === 'interest') { t.decision = 'business'; t.category = 'Bank and card fees'; continue; }
+      if (t.decision === 'business' && t.confirmedByKeith) continue;
+      t.decision = ''; t.noReceipt = true;
+      t.question = Number(t.amount) < 0 ? 'A refund or credit with no receipt on file. Business?' : 'No receipt on file for this. A business expense without a receipt, personal, or not an expense (a transfer, loan or pay)?';
+    }
+  }
+  const lineKey = t => `${t.date}|${Number(t.amount).toFixed(2)}|${String(t.description || '').toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 12)}`;
+  // More pages of a statement already on file: add the lines that aren't there yet
+  function mergePages(into, got, kept, hash) {
+    const have = new Set(into.transactions.map(lineKey)), haveD = new Set((into.deposits || []).map(lineKey)), haveO = new Set((into.otherOut || []).map(lineKey));
+    const addT = got.transactions.filter(t => !have.has(lineKey(t))), addD = (got.deposits || []).filter(t => !haveD.has(lineKey(t))), addO = (got.otherOut || []).filter(t => !haveO.has(lineKey(t)));
+    into.transactions = into.transactions.concat(addT).sort((a, b) => a.date.localeCompare(b.date));
+    into.deposits = (into.deposits || []).concat(addD).sort((a, b) => a.date.localeCompare(b.date));
+    into.otherOut = (into.otherOut || []).concat(addO).sort((a, b) => a.date.localeCompare(b.date));
+    for (const [k, v] of Object.entries(got.statement || {})) if (v != null && v !== '' && (into.statement[k] == null || into.statement[k] === '')) into.statement[k] = v;
+    if (kept) into.files = (into.files || []).concat([kept]);
+    into.fileHashes = [...new Set((into.fileHashes || (into.fileHash ? [into.fileHash] : [])).concat([].concat(hash || [])))];
+    // re-check the totals with every page so far
+    const c = into.check || {}, st = into.statement;
+    if (st.type === 'bank') {
+      const dep = Math.round(into.deposits.reduce((a, t) => a + Number(t.amount), 0) * 100) / 100;
+      const outNew = Number((((got.check || {}).out || {}).found) || 0);
+      const out = Math.round(((((c.out || {}).found) || 0) + outNew) * 100) / 100;
+      into.check = { found: into.transactions.length, what: 'deposits', foundPurchases: dep, printed: st.depositsTotal != null ? Number(st.depositsTotal) : null,
+        out: { found: out, printed: st.withdrawalsTotal != null ? Number(st.withdrawalsTotal) : null } };
+      into.check.out.ok = into.check.out.printed == null ? null : Math.abs(into.check.out.printed - out) < 1;
+      into.check.ok = into.check.printed == null ? into.check.out.ok : Math.abs(into.check.printed - dep) < 1 && into.check.out.ok !== false;
+    } else {
+      const pur = Math.round(into.transactions.filter(t => Number(t.amount) > 0).reduce((a, t) => a + Number(t.amount), 0) * 100) / 100;
+      into.check = { found: into.transactions.length, foundPurchases: pur, printed: st.purchasesTotal != null ? Number(st.purchasesTotal) : null };
+      into.check.ok = into.check.printed == null ? null : Math.abs(into.check.printed - pur) < 1;
+    }
+    for (const t of addT) { t.gstHow = 'inc5'; t.gst = gstOf(t.amount, 'inc5'); }
+    return addT.length + addD.length + addO.length;
+  }
   async function fileHash(file) { try { const h = await crypto.subtle.digest('SHA-256', await file.arrayBuffer()); return Array.from(new Uint8Array(h)).map(b => b.toString(16).padStart(2, '0')).join(''); } catch (e) { return ''; } }
-  async function readStatements(sources, st, replaces) {
-    const L = root.HP_LIVE, docs = [], already = [];
+  // sources: [{file} | {assetId, name}]. Photos picked together are the pages of ONE statement; each PDF is its own.
+  // addTo: a statement id these are more pages of.
+  async function readStatements(sources, st, replaces, addTo) {
+    const L = root.HP_LIVE, docs = [], already = [], merged = [];
     const known = ((await L.statements()) || {}).list || [];
+    const isImg = s => s.file && /^image\//.test(s.file.type || '');
+    const groups = sources.every(isImg) && sources.length > 1 ? [sources] : sources.map(s => [s]);
     try {
-      for (let k = 0; k < sources.length; k++) {
-        const src = sources[k], label = `Statement ${k + 1} of ${sources.length}`;
-        let file = src.file, kept = null;
-        if (!file) { st.textContent = `${label}: opening ${src.name}...`; const r = await fetch('/_blob/' + src.assetId); file = new File([await r.blob()], src.name || 'statement.pdf', { type: r.headers.get('content-type') || 'application/pdf' }); kept = { id: src.assetId, name: src.name }; }
-        st.textContent = `${label}: opening ${file.name || 'the file'}...`;
-        const hash = await fileHash(file);
-        const sameFile = hash && known.find(x => x.fileHash === hash && x.id !== replaces);
-        if (sameFile) { already.push(`${file.name} (already have it: ${sameFile.card || sameFile.name}, ${sameFile.period || ''})`); continue; }
-        const part = await HP_STATEMENT.prepare(file);
-        if (!part.text && !(part.images || []).length) { st.textContent = `${label}: I couldn't open ${file.name}. Skipping it.`; continue; }
-        if (!kept) { const r = await L.storeFile(file); if (r) kept = { id: r.id, name: file.name || 'statement' }; }
-        const got = await HP_STATEMENT.read(part, { categories: CATS, onProgress: (a, b2, n) => { st.textContent = part.text ? `${label}: reading ${file.name || 'the statement'}...` : `${label}: reading page${b2 > a ? 's' : ''} ${a}${b2 > a ? '-' + b2 : ''} of ${n}...`; } });
-        const twin = known.find(x => x.id !== replaces && stmtSame(x, got.statement)) || docs.find(d => stmtSame(d.statement, got.statement));
-        if (twin) { already.push(`${file.name} (already have ${got.statement.card || 'this statement'} ${got.statement.period || ''})`); continue; }
-        docs.push({ id: Date.now().toString(36) + k, name: file.name || 'statement', fileHash: hash, files: kept ? [kept] : [], readAs: part.text ? 'text' : 'images', uploadedAt: new Date().toISOString(), statement: got.statement, check: got.check, transactions: got.transactions, deposits: got.deposits || [], otherOut: got.otherOut || [], owner: '' });
+      for (let k = 0; k < groups.length; k++) {
+        const g = groups[k], label = groups.length > 1 ? `Statement ${k + 1} of ${groups.length}` : 'Statement';
+        const files = [], kept = [], hashes = [];
+        for (const src of g) {
+          let file = src.file;
+          if (!file) { st.textContent = `${label}: opening ${src.name}...`; const r = await fetch('/_blob/' + src.assetId); file = new File([await r.blob()], src.name || 'statement.pdf', { type: r.headers.get('content-type') || 'application/pdf' }); kept.push({ id: src.assetId, name: src.name }); }
+          const hash = await fileHash(file);
+          const sameFile = hash && known.find(x => (x.fileHash === hash || (x.fileHashes || []).includes(hash)) && x.id !== replaces);
+          if (sameFile) { already.push(`${file.name} (already have it: ${sameFile.card || sameFile.name}, ${sameFile.period || ''})`); continue; }
+          files.push(file); hashes.push(hash);
+        }
+        if (!files.length) continue;
+        st.textContent = `${label}: opening ${files.length} file${files.length === 1 ? '' : 's'}...`;
+        const parts = []; for (const f of files) parts.push(await HP_STATEMENT.prepare(f));
+        const part = parts.length === 1 ? parts[0] : { images: parts.flatMap(p => p.images || []) };
+        if (!part.text && !(part.images || []).length) { st.textContent = `${label}: I couldn't open that. Skipping it.`; continue; }
+        if (!kept.length) for (const f of files) { const r = await L.storeFile(f); if (r) kept.push({ id: r.id, name: f.name || 'statement' }); }
+        const got = await HP_STATEMENT.read(part, { categories: CATS, onProgress: (a, b2, n) => { st.textContent = part.text ? `${label}: reading it...` : `${label}: reading page${b2 > a ? 's' : ''} ${a}${b2 > a ? '-' + b2 : ''} of ${n}...`; } });
+        const name = files.length === 1 ? (files[0].name || 'statement') : `${files.length} pages`;
+        // more pages of a statement on file? (asked for, the same account and period, or a page with no header uploaded right after)
+        const recent = known.filter(x => x.id !== replaces && Date.now() - Date.parse(x.uploadedAt || 0) < 3 * 3600e3).sort((a, b) => String(b.uploadedAt).localeCompare(String(a.uploadedAt)))[0];
+        const noHeader = !(got.statement || {}).period && !(got.statement || {}).last4;
+        const target = addTo ? known.find(x => x.id === addTo) || { id: addTo }
+          : known.find(x => x.id !== replaces && stmtSame(x, got.statement)) || (noHeader && recent) || null;
+        const inBatch = !target && docs.find(d => stmtSame(d.statement, got.statement));
+        if (target || inBatch) {
+          const into = inBatch || await L.statement(target.id);
+          if (into) {
+            const n = mergePages(into, got, kept[0], hashes);
+            if (kept.length > 1) into.files = (into.files || []).concat(kept.slice(1));
+            if (!inBatch) { await matchReceipts([into]); askUnmatched(into); await L.saveStatement(into); }
+            merged.push({ doc: into, n, name });
+            continue;
+          }
+        }
+        docs.push({ id: Date.now().toString(36) + k, name, fileHash: hashes[0] || '', fileHashes: hashes, files: kept, readAs: part.text ? 'text' : 'images', uploadedAt: new Date().toISOString(), statement: got.statement, check: got.check, transactions: got.transactions, deposits: got.deposits || [], otherOut: got.otherOut || [], owner: '' });
       }
-      if (already.length) say(`I already have ${already.length === 1 ? 'that statement' : already.length + ' of those statements'}, so I didn't add ${already.length === 1 ? 'it' : 'them'} again: ${already.join('; ')}.`);
-      if (!docs.length) { st.textContent = already.length ? `Nothing new: ${already.length} already uploaded.` : "I couldn't read any transactions from that."; return; }
-      // already filed? (receipts and earlier statements), and the same line in two overlapping statements
-      const months = [...new Set(docs.flatMap(d => d.transactions.map(t => t.date.slice(0, 7))))];
-      const filed = await L.expenseMonths(months) || {};
-      const have = Object.values(filed).flatMap(d => (d && d.items) || []);
-      const used = new Set(), seenHere = new Set();
-      for (const d of docs) for (const t of d.transactions) {
-        const key = t.date + '|' + Number(t.amount).toFixed(2) + '|' + String(t.description || '').toLowerCase().slice(0, 14);
-        if (seenHere.has(key)) { t.decision = 'filed'; t.match = 'also on another statement'; continue; }
-        seenHere.add(key);
-        const i = have.findIndex((x, j) => !used.has(j) && Math.abs(Number(x.amount) - Number(t.amount)) < 0.01 && Math.abs(Date.parse(x.date) - Date.parse(t.date)) <= 3 * 864e5);
-        if (i >= 0) { used.add(i); t.decision = 'filed'; t.match = `${have[i].vendor}, ${have[i].date}`; }
-        t.gstHow = 'inc5'; t.gst = gstOf(t.amount, 'inc5');
+      if (already.length) say(`I already have ${already.length === 1 ? 'that one' : already.length + ' of those'}, so I didn't add ${already.length === 1 ? 'it' : 'them'} again: ${already.join('; ')}.`);
+      if (!docs.length && !merged.length) { st.textContent = already.length ? `Nothing new: ${already.length} already uploaded.` : "I couldn't read any transactions from that."; return; }
+      for (const d of docs) for (const t of d.transactions) { t.gstHow = 'inc5'; t.gst = gstOf(t.amount, 'inc5'); }
+      // the same line in two overlapping statements counts once
+      const seenHere = new Set();
+      for (const d of docs) for (const t of d.transactions) { const key = lineKey(t); if (seenHere.has(key)) { t.decision = 'filed'; t.match = 'also on another statement'; } seenHere.add(key); }
+      await matchReceipts(docs);
+      for (const d of docs) {
+        const same = known.find(x => x.owner && x.card === ((d.statement || {}).card || '') && (x.last4 || '') === ((d.statement || {}).last4 || ''));
+        if (same) d.owner = same.owner; else if (d.statement.type === 'bank' && guessOwner(d.statement)) d.owner = guessOwner(d.statement);
+        if (d.owner) { applyOwnerTo(d, d.owner); }
+        await L.saveStatement(d);
       }
-      for (const d of docs) await L.saveStatement(d);
       if (replaces) await L.removeStatement(replaces);
       A.select();
-      st.textContent = `Read ${docs.length} statement${docs.length === 1 ? '' : 's'}: ${docs.reduce((a, d) => a + d.transactions.length, 0)} transactions.` + (already.length ? ` Skipped ${already.length} already uploaded.` : '');
-      if (docs.length === 1) stmtInterview(docs[0].id, docs[0]); else stmtHome();
+      st.textContent = [docs.length ? `Read ${docs.length} statement${docs.length === 1 ? '' : 's'}: ${docs.reduce((a, d) => a + d.transactions.length + (d.deposits || []).length, 0)} lines.` : '',
+        ...merged.map(m => `Added ${m.name} to ${(m.doc.statement || {}).card || 'the statement'} ${(m.doc.statement || {}).period || ''}: ${m.n} new line${m.n === 1 ? '' : 's'}.`),
+        already.length ? `Skipped ${already.length} already uploaded.` : ''].filter(Boolean).join(' ');
+      if (docs.length + merged.length === 1) { const d = docs[0] || merged[0].doc; stmtInterview(d.id, d); } else stmtHome();
     } catch (e) {
-      st.textContent = e && e.code === 'not_granted' ? "Reading files was turned off. Allow it in the arcade's permissions and try again." : 'Something went wrong reading the statements. Try again, or send photos of the pages.';
+      st.textContent = e && e.code === 'not_granted' ? "Reading files was turned off. Allow it in the arcade's permissions and try again." : 'Something went wrong reading the statement. Try again, or send photos of the pages.';
     }
   }
 
@@ -1463,9 +1551,18 @@
       if (same) { applyOwner(same.owner); stmtSave(); }
       if (id !== run) return;
     }
+    if (stmt.owner && (OWNERS[stmt.owner] || {}).business === true && !stmt.recon2) {
+      stmt.recon2 = true;
+      for (const t of stmt.transactions) if (t.decision === 'business' && !t.added && !t.confirmedByKeith) t.decision = '';
+      await matchReceipts([stmt]); askUnmatched(stmt); stmtSave();
+      if (id !== run) return;
+    }
     drawStmt();
     const T = stmt.transactions, open = T.filter(t => !t.decision).length, filed = T.filter(t => t.decision === 'filed').length;
-    await say(!stmt.owner ? `I read ${T.length} transactions${filed ? `, ${filed} already filed from receipts` : ''}. First, whose card is this?` : open ? `${open} left to go through on this ${stmt.statement && stmt.statement.card || 'statement'}. Tap Business or Personal for each one.` : 'All of these are gone through. Add the business ones to your expenses when you\'re ready.');
+    const biz0 = (OWNERS[stmt.owner] || {}).business === true;
+    await say(!stmt.owner ? `I read ${T.length} transactions${filed ? `; ${filed} match receipts you already filed` : ''}. First, whose ${stmt.statement && stmt.statement.type === 'bank' ? 'account' : 'card'} is this?`
+      : biz0 ? `${filed} of ${T.length} lines match receipts you've filed: those are confirmed.${open ? ` ${open} ha${open === 1 ? 's' : 've'} no receipt on file: tell me what each one is.` : ' Nothing is missing a receipt.'}`
+      : open ? `${open} left to go through on this ${stmt.statement && stmt.statement.card || 'statement'}. Tap Business or Personal for each one.` : 'All of these are gone through. Add the business ones to your expenses when you\'re ready.');
     if (id !== run) return;
     acctChoices('stmt');
   }
@@ -1479,19 +1576,25 @@
       $('panel').innerHTML = `<div class="report questions stmts"><h3>${esc((st.card || 'STATEMENT').toUpperCase())}${st.last4 ? ' ···' + esc(st.last4) : ''} · ${esc(st.period || '')}</h3>
         <div class="q"><h4>WHOSE CARD IS THIS?</h4><p>I found ${T.length} transactions. Which card is it?</p>
         <div class="qbtns">${Object.entries(OWNERS).map(([k, o]) => `<button class="qa ${g === k ? 'on' : ''}" data-owner="${k}">${esc(o.label)}</button>`).join('')}</div>
-        <p class="small">Business Visas: everything is business unless you tell me otherwise. Your personal Mastercard: I'll ask about each item, and anything for the business goes into your expenses and on the list of what the business owes you.</p></div></div>`;
+        <p class="small">Business Visas and the business bank account: I check every line against the receipts you've filed. Those are confirmed; I only ask about lines with no receipt. Your personal Mastercard: I'll ask about each item, and anything for the business goes into your expenses and on the list of what the business owes you.</p></div></div>`;
       $('panel').querySelectorAll('button[data-owner]').forEach(b => b.onclick = () => { A.select(); applyOwner(b.dataset.owner); stmtSave(); drawStmt();
         const O = OWNERS[b.dataset.owner], n = stmt.transactions.filter(t => !t.decision).length;
-        say(O.business === true ? `Got it, business card. I've marked everything as business except ${n} that look${n === 1 ? 's' : ''} personal. Check those, and pick categories.` : O.business === false ? `Got it, your personal card. ${n} might be for the business. Tell me which, and I'll track what the business owes you.` : `Okay. Let's go through all ${n} together.`); });
+        const conf = stmt.transactions.filter(t => t.decision === 'filed').length;
+        say(O.business === true ? `Got it. ${conf} line${conf === 1 ? '' : 's'} match${conf === 1 ? 'es' : ''} receipts you've filed: confirmed. ${n ? `${n} ha${n === 1 ? 's' : 've'} no receipt on file: tell me what each one is.` : 'Every line is covered.'}` : O.business === false ? `Got it, your personal card. ${n} might be for the business. Tell me which, and I'll track what the business owes you.` : `Okay. Let's go through all ${n} together.`); });
       return;
     }
     const O = OWNERS[stmt.owner] || OWNERS.other;
+    if (st.type === 'bank' && stmt.check && !stmt.check.out && st.withdrawalsTotal != null) {
+      const out = Math.round((T.filter(t => Number(t.amount) > 0).reduce((a, t) => a + Number(t.amount), 0) + (stmt.otherOut || []).reduce((a, t) => a + Number(t.amount), 0)) * 100) / 100;
+      stmt.check.out = { found: out, printed: Number(st.withdrawalsTotal), ok: out >= Number(st.withdrawalsTotal) - 1 ? true : false };
+      if (stmt.check.out.ok === false) stmt.check.ok = false;
+    }
     const left = T.filter(t => !t.decision).length, biz = T.filter(t => t.decision === 'business'), toAdd = biz.filter(t => !t.added);
     const persOnBiz = O.business === true ? T.filter(t => t.decision === 'personal' && Number(t.amount) > 0) : [];
     const sum = l => l.reduce((a, t) => a + Number(t.amount || 0), 0);
     const card = (t, i) => {
       const flag = t.decision ? '' : t.business === 'personal' ? '<span class="tag">LOOKS PERSONAL</span>' : t.business === 'maybe' ? '<span class="tag wo">ASK</span>' : '<span class="tag ok">LOOKS LIKE BUSINESS</span>';
-      const decided = t.decision === 'business' ? `<span class="tag ok">BUSINESS${t.added ? ' · ADDED' : ''}</span>` : t.decision === 'personal' ? '<span class="tag">PERSONAL</span>' : t.decision === 'filed' ? `<span class="tag ok">ALREADY FILED</span> <small>${esc(t.match || '')}</small>` : t.decision === 'skip' ? '<span class="tag">SKIPPED</span>' : '';
+      const decided = t.decision === 'business' ? `<span class="tag ok">BUSINESS${t.added ? ' · ADDED' : ''}</span>` : t.decision === 'personal' ? '<span class="tag">PERSONAL</span>' : t.decision === 'filed' ? `<span class="tag ok">CONFIRMED</span> <small>matches ${esc(t.match || '')}</small>` : t.decision === 'skip' ? '<span class="tag">SKIPPED</span>' : '';
       const body = t.decision === 'business' && !t.added ? `
         <div class="qbtns cats">${CATS.map(c => `<button class="qa ${t.category === c ? 'on' : ''}" data-i="${i}" data-cat="${esc(c)}">${esc(c)}</button>`).join('')}</div>
         <p class="small">GST on it:</p><div class="qbtns">
@@ -1500,16 +1603,24 @@
           <label class="rf gstc">Other <input type="number" step="0.01" inputmode="decimal" data-i="${i}" data-gstv value="${t.gstHow === 'custom' ? esc(t.gst) : ''}"></label></div>
         <label class="rf"><span>What it was for (optional)</span><input type="text" data-i="${i}" data-note value="${esc(t.note || '')}"></label>` : '';
       const ask = !t.decision && t.question ? `<p class="pq">${esc(t.question)}</p>` : '';
-      const buttons = t.added ? '' : `<div class="qbtns">${['business', 'personal', 'skip'].map(d => `<button class="qa ${t.decision === d ? 'on' + (d === 'personal' ? ' no' : '') : ''}" data-i="${i}" data-d="${d}">${d === 'business' ? 'Business' : d === 'personal' ? 'Personal' : 'Skip'}</button>`).join('')}${t.decision === 'filed' ? `<button class="qa" data-i="${i}" data-d="business">Not the same, it's business too</button>` : ''}</div>`;
+      const nr = t.noReceipt || O.business === true;
+      const buttons = t.added ? '' : `<div class="qbtns">${['business', 'personal', 'skip'].map(d => `<button class="qa ${t.decision === d ? 'on' + (d === 'personal' ? ' no' : '') : ''}" data-i="${i}" data-d="${d}">${d === 'business' ? (nr ? 'Business, no receipt' : 'Business') : d === 'personal' ? 'Personal' : (nr ? 'Not an expense' : 'Skip')}</button>`).join('')}${t.decision === 'filed' ? `<button class="qa" data-i="${i}" data-d="business">Not the same, it's business too</button>` : ''}</div>`;
       return `<div class="q tx ${t.decision ? 'done' : ''}" data-ti="${i}"><div class="txh"><span>${esc(fmtDate(t.date))}</span><b>${esc(t.description || '')}</b><span class="amt">${$$(t.amount)}</span></div>${flag}${decided}${ask}${buttons}${body}</div>`;
     };
     const firstOpen = T.findIndex(t => !t.decision);
     $('panel').innerHTML = `<div class="report questions stmts"><h3>${esc((st.card || 'STATEMENT').toUpperCase())}${st.last4 ? ' ···' + esc(st.last4) : ''} · ${esc(st.period || '')}</h3>
       <p class="small">${esc(O.label)} <button class="qa tiny" id="stOwner">change</button></p>
-      ${stmt.check && stmt.check.ok === false ? `<p class="warnline">The statement's printed purchases total is ${$$(stmt.check.printed)}, but I found ${$$(stmt.check.foundPurchases)}. Some lines may be missing: compare with the statement${(stmt.files || []).length ? ' (link at the bottom)' : ''}, and tell me what I missed.</p>` : stmt.check && stmt.check.ok ? `<p class="small okc">All ${stmt.check.found} lines found: purchases add up to the statement's ${$$(stmt.check.printed)}.</p>` : ''}
-      <div class="kpis"><div>Transactions<br><span class="big">${T.length}</span></div><div>Left to go through<br><span class="big">${left}</span></div><div>Business<br><span class="big">${$$(sum(biz))}</span>${biz.length} items</div><div>Personal<br><span class="big">${$$(sum(T.filter(t => t.decision === 'personal')))}</span></div>
+      ${st.type === 'bank' && stmt.check && stmt.check.ok === false ? `<p class="warnline">The totals don't add up yet: the statement says deposits ${$$(stmt.check.printed)} and withdrawals ${$$((stmt.check.out || {}).printed)}, and I have ${$$(stmt.check.foundPurchases)} in and ${$$((stmt.check.out || {}).found)} out so far. If you have more pages, add them below; if this is every page, I missed a line (often a payment to a credit card), so check the statement for it.</p>` : st.type === 'bank' && stmt.check && stmt.check.ok ? `<p class="small okc">Every page is here: money in and out add up to the statement's totals.</p>` : stmt.check && stmt.check.ok === false ? `<p class="warnline">The statement's printed purchases total is ${$$(stmt.check.printed)}, but I found ${$$(stmt.check.foundPurchases)}. Some lines may be missing: compare with the statement${(stmt.files || []).length ? ' (link at the bottom)' : ''}, and tell me what I missed.</p>` : stmt.check && stmt.check.ok ? `<p class="small okc">All ${stmt.check.found} lines found: purchases add up to the statement's ${$$(stmt.check.printed)}.</p>` : ''}
+      <div class="kpis">${O.business === true ? `<div>Confirmed by receipts<br><span class="big">${T.filter(t => t.decision === 'filed').length}</span>${$$(sum(T.filter(t => t.decision === 'filed')))}</div><div>No receipt, to answer<br><span class="big">${left}</span>${$$(sum(T.filter(t => !t.decision)))}</div>${(stmt.deposits || []).length ? `<div>Money in<br><span class="big">${$$(sum(stmt.deposits))}</span></div>` : ''}` : `<div>Transactions<br><span class="big">${T.length}</span></div><div>Left to go through<br><span class="big">${left}</span></div>`}<div>Business<br><span class="big">${$$(sum(biz))}</span>${biz.length} items</div><div>Personal<br><span class="big">${$$(sum(T.filter(t => t.decision === 'personal')))}</span></div>
         ${O.business === false ? `<div>Business owes ${esc(O.who)}<br><span class="big">${$$(sum(biz))}</span></div>` : ''}${persOnBiz.length ? `<div>Personal on the business card (owed to the business)<br><span class="big">${$$(sum(persOnBiz))}</span></div>` : ''}</div>
-      ${T.map(card).join('')}
+      ${O.business === true && T.filter(t => !t.decision && t.business === 'likely' && !/e-?tfr|e-?transfer/i.test(t.description || '')).length > 1 ? `<div class="q"><p class="small">${T.filter(t => !t.decision && t.business === 'likely' && !/e-?tfr|e-?transfer/i.test(t.description || '')).length} lines with no receipt look like ordinary business spending (fuel, supplies, tools). Mark them all as business, no receipt, with the category I guessed? You can still change any of them.</p><button class="qa" id="stBulk">Mark those as business</button></div>` : ''}
+      ${T.map((t, i) => t.decision === 'filed' ? '' : card(t, i)).join('')}
+      ${T.some(t => t.decision === 'filed') ? `<div class="q"><h4>CONFIRMED BY YOUR RECEIPTS (${T.filter(t => t.decision === 'filed').length})</h4><table>${T.map((t, i) => t.decision === 'filed' ? `<tr><td>${esc(fmtDate(t.date))}</td><td>${esc(t.description || '')}<br><small>matches ${esc(t.match || '')}</small></td><td>${$$(t.amount)}</td><td><button class="qa tiny" data-i="${i}" data-d="business">Not the same</button></td></tr>` : '').join('')}</table></div>` : ''}
+      ${(stmt.deposits || []).length ? `<div class="q"><h4>MONEY IN (${stmt.deposits.length}) · ${$$(sum(stmt.deposits))}</h4><table>${stmt.deposits.map(t => `<tr><td>${esc(fmtDate(t.date))}</td><td>${esc(t.description || '')}<br><small>${esc(t.sub || '')}</small></td><td>${$$(t.amount)}</td></tr>`).join('')}</table></div>` : ''}
+      ${(stmt.otherOut || []).length ? `<div class="q"><h4>OTHER MONEY OUT, NOT EXPENSES (${stmt.otherOut.length}) · ${$$(sum(stmt.otherOut))}</h4><table>${stmt.otherOut.map(t => `<tr><td>${esc(fmtDate(t.date))}</td><td>${esc(t.description || '')}<br><small>${esc(t.sub || '')}</small></td><td>${$$(t.amount)}</td></tr>`).join('')}</table></div>` : ''}
+      <div class="q"><h4>MORE PAGES</h4><p class="small">Statement in several photos? Add the rest here and I'll put them on this same statement.</p>
+        <label class="qa photo">Add pages to this statement<input id="stMore" type="file" accept="application/pdf,image/*" multiple hidden></label>
+        <button class="qa" id="stRecheck">Check against my receipts again</button> <span id="stMoreMsg" class="small"></span></div>
       <div class="q send"><p class="small">${toAdd.length ? `${toAdd.length} business item${toAdd.length === 1 ? '' : 's'} (${$$(sum(toAdd))}) ready to add. Each goes into the month of its date.` : biz.length ? 'All business items are in your expenses.' : 'Mark the business ones, then add them here.'}</p>
         <button class="qa send" id="stAdd" ${toAdd.length && !toAdd.some(t => !t.category) ? '' : 'disabled'}>Add ${toAdd.length || ''} business item${toAdd.length === 1 ? '' : 's'} to my expenses</button>
         ${toAdd.some(t => !t.category) ? '<span class="small"> Pick a category for each business item first.</span>' : ''}
@@ -1518,7 +1629,7 @@
     const P = $('panel');
     if ($('stOwner')) $('stOwner').onclick = () => { stmt.owner = ''; drawStmt(); };
     P.querySelectorAll('button[data-d]').forEach(b => b.onclick = () => {
-      const t = T[+b.dataset.i], same = t.decision === b.dataset.d; t.decision = b.dataset.d;
+      const t = T[+b.dataset.i], same = t.decision === b.dataset.d; t.decision = b.dataset.d; t.confirmedByKeith = true;
       if (t.decision === 'business' && !CATS.includes(t.category)) t.category = '';
       try { A.select(); } catch (e) { }
       stmtSave();
@@ -1531,6 +1642,9 @@
     P.querySelectorAll('button[data-gst]').forEach(b => b.onclick = () => { const t = T[+b.dataset.i]; t.gstHow = b.dataset.gst; t.gst = gstOf(t.amount, t.gstHow); stmtSave(); drawStmt(+b.dataset.i, 'Saved: ' + (t.gstHow === 'none' ? 'no GST' : 'GST ' + $$(t.gst))); });
     P.querySelectorAll('input[data-gstv]').forEach(inp => inp.onchange = () => { const t = T[+inp.dataset.i]; t.gstHow = 'custom'; t.gst = Math.round(Number(inp.value || 0) * 100) / 100; stmtSave(); drawStmt(+inp.dataset.i); });
     P.querySelectorAll('input[data-note]').forEach(inp => inp.onchange = () => { T[+inp.dataset.i].note = inp.value; stmtSave(); });
+    if ($('stBulk')) $('stBulk').onclick = () => { let n = 0; T.forEach(t => { if (!t.decision && t.business === 'likely' && !/e-?tfr|e-?transfer/i.test(t.description || '')) { t.decision = 'business'; t.confirmedByKeith = true; if (!CATS.includes(t.category)) t.category = ''; n++; } }); try { A.select(); } catch (e) { } stmtSave(); drawStmt(); say(`Marked ${n} as business. Check the categories, then add them to your expenses.`); };
+    if ($('stMore')) $('stMore').onchange = async () => { const files = Array.from($('stMore').files || []); if (files.length) await readStatements(files.map(file => ({ file })), $('stMoreMsg'), null, stmt.id); };
+    if ($('stRecheck')) $('stRecheck').onclick = async () => { $('stMoreMsg').textContent = ' Checking...'; const n = await matchReceipts([stmt]); askUnmatched(stmt); stmtSave(); drawStmt(); say(n ? `${n} more line${n === 1 ? '' : 's'} now match${n === 1 ? 'es' : ''} receipts.` : 'Nothing new matched. Add the missing receipts, or tell me what each line is.'); };
     $('stAdd').onclick = async () => {
       const add = T.filter(t => t.decision === 'business' && !t.added && t.category);
       if (!add.length) return;

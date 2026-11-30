@@ -108,6 +108,8 @@
 
   function finish(all) {
     const ok = t => t && /^\d{4}-\d\d-\d\d$/.test(t.date || '') && !isNaN(Number(t.amount));
+    // everything that left the account (for a bank statement's page check): purchases, fees, card payments, transfers out, payroll, loans
+    const outAll = Math.round(all.transactions.filter(t => ok(t) && t.kind !== 'deposit' && t.kind !== 'refund' && Number(t.amount) > 0).reduce((a, t) => a + Number(t.amount), 0) * 100) / 100;
     // bank deposits are kept on their own (money in, never an expense); transfers between Keith's own accounts are dropped
     all.deposits = all.transactions.filter(t => ok(t) && t.kind === 'deposit').map(t => ({ date: t.date, description: t.description, amount: Math.abs(Number(t.amount)), business: t.business || '', sub: t.sub || '' })).sort((a, b) => a.date.localeCompare(b.date));
     all.otherOut = all.transactions.filter(t => ok(t) && t.kind === 'other').map(t => ({ date: t.date, description: t.description, amount: Math.abs(Number(t.amount)), sub: t.sub || '' })).sort((a, b) => a.date.localeCompare(b.date));
@@ -123,6 +125,9 @@
       const dep = Math.round(all.deposits.reduce((x, t) => x + t.amount, 0) * 100) / 100;
       all.check = { found: all.transactions.length, what: 'deposits', foundPurchases: dep, printed: all.statement.depositsTotal != null ? Number(all.statement.depositsTotal) : null };
       all.check.ok = all.check.printed == null ? null : Math.abs(all.check.printed - dep) < 1;
+      all.check.out = { found: outAll, printed: all.statement.withdrawalsTotal != null ? Number(all.statement.withdrawalsTotal) : null };
+      all.check.out.ok = all.check.out.printed == null ? null : Math.abs(all.check.out.printed - outAll) < 1;
+      if (all.check.out.ok === false) all.check.ok = false;
     }
     return all;
   }
@@ -145,11 +150,11 @@
       if (onProgress) onProgress(i + 1, Math.min(i + per, pageBlobs.length), pageBlobs.length);
       const got = await sample.json(prompt(categories, i + 1, i + batch.length), { images: batch, modelTier: 'default', cache: false });
       if (got && got.statement) for (const [k, v] of Object.entries(got.statement)) if (v != null && v !== '' && (all.statement[k] == null || all.statement[k] === '')) all.statement[k] = v;
-      for (const t of (got && got.transactions) || []) if (t && /^\d{4}-\d\d-\d\d$/.test(t.date || '') && !isNaN(Number(t.amount)) && t.kind !== 'payment') all.transactions.push(t);   // deposits are split off in finish()
+      for (const t of (got && got.transactions) || []) if (t && /^\d{4}-\d\d-\d\d$/.test(t.date || '') && !isNaN(Number(t.amount))) all.transactions.push(t);   // deposits, payments and transfers are split off in finish()
     }
     // the same line read twice (page overlap) counts once
     return finish(all);
   }
 
-  root.HP_STATEMENT = { pages, prepare, read, pdfText };
+  root.HP_STATEMENT = { pages, prepare, read, pdfText, finish };
 })(window);
