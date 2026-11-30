@@ -1162,24 +1162,37 @@
     const expDay = expItems.filter(x => x.date === B.date), expMonth = expItems;
     const tot = l => l.reduce((s, x) => s + Number(x.amount || 0), 0);
     let html = '', line = '';
+    const DC = kind === 'day' || kind === 'month' ? await dayClose(B) : null;
+    if (id !== run) return;
     if (kind === 'day') {
       const T = B.today;
       const rows = T.list.map(j => `<tr><td>WO ${esc(j.wo)}</td><td>${esc(j.account)}</td><td>${$$(j.total)}</td><td><span class="tag ${j.status === 'Paid' || j.status === 'Paid on site' ? 'ok' : j.status === 'Not paid' || j.status === 'Not invoiced yet' ? '' : 'wo'}">${esc(j.status.toUpperCase())}</span>${j.status === 'Not paid' || j.status === 'Billed, waiting' ? ' owes ' + $$(j.balance) : ''}${j.method ? ' (' + esc(j.method) + ')' : ''}${j.invoicedOn ? ` <small>(invoiced ${esc(fmtDate(j.invoicedOn))})</small>` : ''}</td></tr>`).join('');
-      html = `<div class="report"><h3>DAILY BRIEF · ${esc(fmtDate(B.date).toUpperCase())}</h3>${kpis(T)}
+      const dExp = DC.expOn(B.date), dPay = payPerDay(B.date.slice(0, 7)), dProfit = r2c(T.revenue - DC.net(dExp) - dPay);
+      html = `<div class="report"><h3>DAILY BRIEF · ${esc(fmtDate(B.date).toUpperCase())}</h3>
+        <div class="kpis headline"><div>Profit ${B.date === DC.today ? 'today' : 'that day'}<br><span class="big ${dProfit < 0 ? 'neg' : ''}">${dProfit < 0 ? '-' : ''}${$$(Math.abs(dProfit))}</span><small>${$$(T.revenue)} revenue − ${$$(DC.net(dExp))} expenses − ${$$(dPay)} your pay (daily share)</small></div></div>
+        ${DC.html}${kpis(T)}
         <table><tr><th>Job</th><th>Customer</th><th>Total</th><th>Paid?</th></tr>${rows || '<tr><td colspan="4">No jobs completed.</td></tr>'}</table>
         ${fullBrief(B, E, expDay, expMonth, tot)}${foot}</div>`;
       const np = T.list.filter(j => j.status === 'Not paid'), bw = T.list.filter(j => /^(Billed, waiting|Commercial)/.test(j.status)), ps = T.list.filter(j => j.status === 'Paid on site');
       const words = [np.length ? `${np.length} not paid yet` : '', bw.length ? `${bw.map(j => 'WO ' + j.wo).join(', ')} billed, waiting for payment` : '', ps.length ? `${ps.map(j => 'WO ' + j.wo).join(', ')} paid on site` : ''].filter(Boolean);
-      line = T.jobs ? `${T.jobs} job${T.jobs === 1 ? '' : 's'} done on ${fmtDate(B.date)}: ${$$(T.revenue)} revenue, ${$$(T.paid)} paid, about ${T.km} km.` + (words.length ? ' ' + words.join('; ') + '.' : ' Everything that should be paid is paid.') : `No completed jobs on ${fmtDate(B.date)}, boss.`;
+      line = (T.jobs ? `${T.jobs} job${T.jobs === 1 ? '' : 's'} done on ${fmtDate(B.date)}: ${$$(T.revenue)} revenue, ${$$(T.paid)} paid, about ${T.km} km.` + (words.length ? ' ' + words.join('; ') + '.' : ' Everything that should be paid is paid.') : `No completed jobs on ${fmtDate(B.date)}, boss.`)
+        + (DC.open.length ? ` ${DC.open.length === 1 ? `${fmtDate(DC.open[0])} isn't closed yet` : `${DC.open.length} days aren't closed yet`}: add the receipts, or tell me there weren't any.` : '');
     } else if (kind === 'month') {
       const M = B.month, P = B.lastMonth;
-      const rows = (M.days || []).map(d => `<tr><td>${esc(fmtDate(d.date))}</td><td>${d.jobs}</td><td>${$$(d.revenue)}</td><td>~${d.km}</td></tr>`).join('');
-      html = `<div class="report"><h3>THIS MONTH · ${esc(fmtDate(M.from))} TO ${esc(fmtDate(M.to))}</h3>${kpis(M, P)}
+      const mon = M.from.slice(0, 7), mExp = DC.net(expMonth), paidDays = payDays(mon, DC.today), mPay = r2c(paidDays.length * payroll.cost), mProfit = r2c(M.revenue - mExp - mPay);
+      const dayset = [...new Set((M.days || []).map(d => d.date).concat(expMonth.map(x => String(x.date).slice(0, 10))))].filter(d => d.slice(0, 7) === mon).sort();
+      const rows = dayset.map(dd => { const d = (M.days || []).find(x => x.date === dd) || { jobs: 0, revenue: 0, km: 0 }, ex = DC.net(expMonth.filter(x => String(x.date).slice(0, 10) === dd)), c = DC.closed[dd];
+        return `<tr><td>${esc(fmtDate(dd))}</td><td>${d.jobs}</td><td>${$$(d.revenue)}</td><td>${$$(ex)}</td><td class="${d.revenue - ex < 0 ? 'neg' : ''}">${d.revenue - ex < 0 ? '-' : ''}${$$(Math.abs(d.revenue - ex))}</td><td>${c ? '&#10003;' : dd >= CLOSE_FROM ? '<span class="tag wo">OPEN</span>' : ''}</td></tr>`; }).join('');
+      html = `<div class="report"><h3>THIS MONTH · ${esc(fmtDate(M.from))} TO ${esc(fmtDate(M.to))}</h3>
+        <div class="kpis headline"><div>Profit this month<br><span class="big ${mProfit < 0 ? 'neg' : ''}">${mProfit < 0 ? '-' : ''}${$$(Math.abs(mProfit))}</span><small>${$$(M.revenue)} revenue − ${$$(mExp)} expenses − ${$$(mPay)} your pay (${paidDays.length} payday${paidDays.length === 1 ? '' : 's'})</small></div>
+          <div>Customers still owe<br><span class="big">${$$((B.unpaid || {}).total || 0)}</span></div>${DC.open.length ? `<div>Days not closed<br><span class="big">${DC.open.length}</span></div>` : ''}</div>
+        ${DC.open.length ? DC.html : ''}${kpis(M, P)}
         <p>Same days last month (${esc(fmtDate(P.from))} to ${esc(fmtDate(P.to))}): ${P.jobs} jobs, ${$$(P.revenue)} revenue, ${$$(P.paid)} paid, ~${P.km} km.</p>
         <p>Expenses this month: <b>${$$(tot(expMonth))}</b>. Revenue less expenses: <b>${$$(M.revenue - tot(expMonth))}</b>. GST to set aside: <b>${$$(M.gst)}</b>${expMonth.length ? `, less GST paid on receipts ${$$(expMonth.reduce((s, x) => s + Number(x.gst || 0), 0))}` : ''}.</p>
-        <table><tr><th>Day</th><th>Jobs</th><th>Revenue</th><th>Km</th></tr>${rows}</table>${foot}</div>`;
+        <div class="mtable"><table class="mdays"><tr><th>Day</th><th>Jobs</th><th>Revenue</th><th>Expenses</th><th>Profit</th><th></th></tr>${rows}</table></div>
+        <p class="small">Profit per day is before your pay; the total above takes your pay off.</p>${foot}</div>`;
       const p = pct(M.revenue, P.revenue);
-      line = `Month to date: ${M.jobs} jobs and ${$$(M.revenue)} revenue` + (p == null ? '.' : `, ${p >= 0 ? 'up' : 'down'} ${Math.abs(p)}% on the same days last month.`);
+      line = `Month to date: ${$$(mProfit)} profit after expenses and your pay. ${M.jobs} jobs and ${$$(M.revenue)} revenue` + (p == null ? '.' : `, ${p >= 0 ? 'up' : 'down'} ${Math.abs(p)}% on the same days last month.`) + (DC.open.length ? ` ${DC.open.length} day${DC.open.length === 1 ? '' : 's'} still to close.` : '');
     } else if (kind === 'unpaid') {
       const U = B.unpaid;
       const MJ = (ledger.marks && ledger.marks.jobs) || {};
@@ -1202,9 +1215,54 @@
       line = expMonth.length ? `${$$(tot(expMonth))} in expenses this month so far.` : "No receipts yet this month. I'll ask you for them each night after the brief.";
     }
     $('panel').innerHTML = html;
+    if (DC) DC.wire(() => acctReport(kind));
     await say(line);
     if (id !== run) return;
     acctChoices(kind);
+  }
+
+  /* Daily close: each working day (and any day with jobs) from CLOSE_FROM on is closed by adding its receipts or
+     saying there were none. Returns what the brief and month views need: open days, closed days, the close cards. */
+  const CLOSE_FROM = '2026-11-30';
+  const localToday = () => (window.HP_SCHEDULE ? HP_SCHEDULE.localNow(cfg.business.timeZone) : new Date().toISOString()).slice(0, 10);
+  const nextDay = d => new Date(Date.parse(d + 'T12:00:00Z') + 864e5).toISOString().slice(0, 10);
+  const payPerDay = m => r2c(payDays(m).length * payroll.cost / new Date(Date.UTC(+m.slice(0, 4), +m.slice(5, 7), 0)).getUTCDate());
+  async function dayClose(B) {
+    const L = root.HP_LIVE, today = localToday();
+    const doc = (L && await L.days()) || { days: {} }, closed = doc.days || {};
+    const jobsOn = {}; for (const d of (B.month && B.month.days) || []) jobsOn[d.date] = d;
+    const open = [];
+    for (let d = CLOSE_FROM; d <= today && open.length < 31; d = nextDay(d)) {
+      const wd = new Date(d + 'T12:00:00Z').getUTCDay();
+      if (!closed[d] && ((wd > 0 && wd < 6) || jobsOn[d])) open.push(d);
+    }
+    const months = [...new Set(open.map(d => d.slice(0, 7)).concat([today.slice(0, 7), B.date.slice(0, 7)]))];
+    const ex = (L && await L.expenseMonths(months)) || {};
+    const items = Object.values(ex).flatMap(x => (x && x.items) || []);
+    const expOn = d => items.filter(x => String(x.date).slice(0, 10) === d);
+    const net = l => r2c(l.reduce((a, x) => a + Number(x.amount || 0) - Number(x.gst || 0), 0));
+    const card = d => {
+      const r = expOn(d), j = jobsOn[d];
+      return `<div class="q close" data-day="${d}"><h4>CLOSE ${esc(fmtDate(d).toUpperCase())}${d === today ? ' (TODAY)' : ''}</h4>
+        <p>${j ? `${j.jobs} job${j.jobs === 1 ? '' : 's'}, ${$$(j.revenue)} revenue.` : d === today && B.date !== today ? "Today's jobs come in with tonight's brief." : 'No jobs.'} ${r.length ? `Receipts: ${r.map(x => `${esc(x.vendor)} ${$$(x.amount)}`).join(', ')}.` : 'No receipts filed for this day yet.'}</p>
+        <div class="qbtns"><button class="qa" data-addr="${d}">Add a receipt</button><button class="qa send" data-close="${d}">${r.length ? "That's all, close the day" : 'No receipts, close the day'}</button></div></div>`;
+    };
+    const recent = Object.keys(closed).sort().slice(-3).reverse();
+    const html = open.length || recent.length ? `<div class="q closebox"><h4>CLOSE THE DAY</h4>
+      ${open.length ? `<p class="small">Add each day's receipts, or tell me there weren't any. Then the day is done.</p>${open.slice().reverse().map(card).join('')}` : '<p class="okc">Every day is closed.</p>'}
+      ${recent.length ? `<p class="small">Closed: ${recent.map(d => `${esc(fmtDate(d))} (${closed[d].noReceipts ? 'no receipts' : `${closed[d].receipts} receipt${closed[d].receipts === 1 ? '' : 's'}, ${$$(closed[d].expenses)}`}) <button class="qa tiny" data-reopen="${d}">reopen</button>`).join(' · ')}</p>` : ''}</div>` : '';
+    const wire = redraw => {
+      const P = $('panel');
+      P.querySelectorAll('button[data-addr]').forEach(b => b.onclick = () => receiptForm(b.dataset.addr, null, redraw));
+      P.querySelectorAll('button[data-close]').forEach(b => b.onclick = async () => {
+        const d = b.dataset.close, r = expOn(d);
+        b.disabled = true;
+        try { await L.closeDay(d, { closedAt: new Date().toISOString(), receipts: r.length, expenses: r2c(r.reduce((a, x) => a + Number(x.amount || 0), 0)), noReceipts: !r.length }); try { A.select(); } catch (e) { } redraw(); }
+        catch (e) { b.disabled = false; say("Couldn't save that just now. Try again in a minute."); }
+      });
+      P.querySelectorAll('button[data-reopen]').forEach(b => b.onclick = async () => { try { await L.closeDay(b.dataset.reopen, null); redraw(); } catch (e) { } });
+    };
+    return { today, open, closed, html, wire, expOn, net };
   }
 
   /* Penny's questions: billed or paid on site, and commercial accounts.
@@ -2276,7 +2334,9 @@ Accounts assistant, Home Pros Group`;
     };
   }
 
-  async function receiptForm(defDate, backMonth) {
+  let rcDone = null;   // where to go back to after a receipt (closing a day)
+  async function receiptForm(defDate, backMonth, back) {
+    rcDone = back || null;
     const id = clear();
     S.office.select('penny');
     nameplate('PENNY · ACCOUNTING');
@@ -2385,7 +2445,8 @@ Accounts assistant, Home Pros Group`;
   }
   function receiptAgain(month) {
     choices([
-      { label: 'Add another receipt', kind: 'primary', onPick: () => receiptForm(rcBack ? month + '-01' : undefined, rcBack) },
+      ...(rcDone ? [{ label: 'Back to closing the day', kind: 'primary', onPick: rcDone }] : []),
+      { label: 'Add another receipt', kind: rcDone ? '' : 'primary', onPick: () => receiptForm(rcBack ? month + '-01' : undefined, rcBack, rcDone) },
       { label: `See ${monthName(month)}`, onPick: () => expenseMonth(month) },
       { label: 'Back to the floor', kind: 'ghost', sound: 'back', isBack: true, onPick: () => floor() },
     ]);

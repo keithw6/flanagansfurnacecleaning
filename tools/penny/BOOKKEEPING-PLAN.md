@@ -22,7 +22,8 @@
   it, and CRA remittances are checked.
 - **Owed to Keith** (business purchases on his personal Mastercard): repaid monthly. At each month
   close Penny shows the amount; the e-transfer to Keith is matched and the items are marked repaid.
-- **Vehicles**: a CRA-style business km log (date, jobs, km); vehicle costs per truck; a list of
+- **Vehicles** (the F250 is sold; the business runs the Chev cutaway van and the Nissan NV2500;
+  Penny asks which one on fuel and repair receipts): a CRA-style business km log (date, jobs, km); vehicle costs per truck; a list of
   equipment and big purchases (over about $500) for depreciation.
 - **Headline** on the daily brief and This month: profit (after expenses and Keith's pay), then
   jobs, revenue, expenses, money in, and what customers still owe.

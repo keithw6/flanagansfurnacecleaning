@@ -586,3 +586,12 @@ body.street .cash, body.office .cash { visibility: hidden; }
 .pack .pktab th, .pack .pktab td { padding: 4px 6px; text-align: left; font-size: 16px; }
 .pack .pktab input { width: 100%; box-sizing: border-box; font: inherit; font-size: 16px; background: #11160f; color: #e8f0e4; border: 2px solid #2f6b2a; padding: 4px 6px; }
 @media (max-width: 600px) { .pack .pktab th, .pack .pktab td { font-size: 13px; padding: 3px; } .pack .pltab { font-size: 13px; } }
+.kpis.headline > div:first-child { flex: 2 1 260px; }
+.kpis.headline .big { font-size: 40px; color: #6fe05f; }
+.kpis.headline .big.neg { color: #ff7a6b; }
+.kpis.headline small { display: block; font-size: 15px; opacity: .8; }
+.closebox { border-left: 4px solid #3faa35; }
+.closebox .q.close { margin: 8px 0; padding: 8px 10px; background: rgba(63,170,53,.08); }
+.report .mdays td.neg { color: #ff7a6b; }
+@media (max-width: 600px) { .report .mdays th, .report .mdays td { font-size: 13px; padding: 3px 4px; } }
+.report .mtable { overflow-x: auto; }

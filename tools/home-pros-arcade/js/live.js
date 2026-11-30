@@ -119,6 +119,18 @@
     },
     /* Money between Keith/Hannah and the business: penny/owed = {items:[{id, date, vendor, amount, who, direction:'toKeith'|'toBusiness', statementId, repaidAt}]} */
     async owed() { return read('owed', 'penny'); },
+    /* Daily close: penny/days = {days: {'YYYY-MM-DD': {closedAt, receipts, expenses, noReceipts}}} */
+    async days() { return read('days', 'penny'); },
+    async closeDay(date, info) {
+      const db = await timeout(dbP, 6000);
+      if (!db) throw { code: 'unavailable' };
+      const ref = db.collection('penny').doc('days'), cur = await ref.get();
+      const d = cur.exists ? JSON.parse(JSON.stringify(cur.data())) : { days: {} };
+      d.days = d.days || {};
+      if (info) d.days[date] = info; else delete d.days[date];
+      await ref.set(d);
+      return d;
+    },
     sameExpense,
     /* What Fused actually ran through payroll, entered by Keith: penny/payroll = {months: {'YYYY-MM': {net, gross, remit}}} */
     async payroll() { return read('payroll', 'penny'); },

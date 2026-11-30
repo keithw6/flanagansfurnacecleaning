@@ -66,6 +66,9 @@ error or "can't" message is a **problem**: say which and why.
   working, done, held, problem). In Needs you, list held/problem orders with their problems; in
   the evening report, list what the directors did today from done orders.
 - `rosa/reminders` `toCall`: customers with no email for tomorrow: Keith calls or texts them.
+- `penny/days`: Keith's daily close (`{days: {'YYYY-MM-DD': {closedAt, receipts, noReceipts}}}`).
+  From 2026-11-30 on, every weekday (and any day with completed jobs) should be closed. A day
+  that isn't closed is open.
 - `hank/list`: open purchase list items (by supplier, special orders, restocks) and
   `lastCountAt` (stock count due if 7+ days ago or never).
 
@@ -77,7 +80,9 @@ error or "can't" message is a **problem**: say which and why.
 3. **Overnight** (from last night's tasks): Max's review drafts (how many, approved or
    still waiting), Penny's brief (yesterday's jobs, revenue, paid; her questions).
 4. **Coming up this morning**: Rosa's Jayman run at 6:01, Eddie's email check at 7:12.
-5. **Needs you today**: one list, most important first: open `grace/notes` to-dos, Rosa's
+5. **Needs you today**: one list, most important first: days not closed with Penny ("Close
+   [Mon Nov 30] on Penny's desk: add the receipts or tap No receipts", one line listing them all),
+   open `grace/notes` to-dos, Rosa's
    call-or-text list (`toCall`), Rosa's open Jayman questions,
    Penny's questions, Max's drafts to approve, Eddie's check-over items, done-but-not-
    invoiced jobs, Supply Pro acknowledgements, Hank's stock count if due and the purchase
