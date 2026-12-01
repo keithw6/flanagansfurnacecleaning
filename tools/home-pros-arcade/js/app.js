@@ -1081,7 +1081,7 @@
       { label: 'Profit & loss', kind: current === 'pl' ? 'primary' : '', onPick: () => profitLoss() },
       { label: 'Expenses by month', kind: current === 'exp' ? 'primary' : '', onPick: () => expenseMonth() },
       { label: 'Add a receipt', kind: current === 'rcpt' ? 'primary' : '', onPick: () => receiptForm() },
-      { label: 'Jayman cheque', kind: current === 'chq' ? 'primary' : '', onPick: () => chequeDesk() },
+      { label: 'Jayman payments', kind: current === 'chq' ? 'primary' : '', onPick: () => chequeDesk() },
       { label: 'Statements', kind: current === 'stmt' ? 'primary' : '', onPick: () => stmtHome() },
       { label: 'For the accountant', kind: current === 'pack' ? 'primary' : '', onPick: () => accountantPack() },
       { label: 'Back to the floor', kind: 'ghost', sound: 'back', isBack: true, onPick: () => floor() },
@@ -2286,7 +2286,7 @@ Accounts assistant, Home Pros Group`;
       return `${r.summary ? `<p>${esc(r.summary)}</p>` : ''}<ul>${(r.applied || []).map(l => line('okc', 'Paid: ' + l)).join('')}${(r.paid || []).map(l => line('', 'Already paid: ' + l)).join('')}${(r.held || []).map(l => line('warnc', 'Held: ' + l)).join('')}${(r.problems || []).map(l => line('warnc', l)).join('')}</ul>`;
     };
     const STATUS = { sent: 'Sent to Penny, waiting to start', working: 'Penny is working on it', done: 'Done', held: 'Done, with some held for you', problem: 'Needs you' };
-    $('panel').innerHTML = `<div class="report questions chq"><h3>JAYMAN CHEQUE</h3>
+    $('panel').innerHTML = `<div class="report questions chq"><h3>JAYMAN PAYMENTS</h3>
       ${Q.can.canRead ? `<div class="q"><h4>1. PHOTO OF THE STUB</h4>
         <label class="qa photo">${Q.photos.length ? 'Add another photo' : 'Take or choose a photo'}<input id="cphoto" type="file" accept="image/*" capture="environment" hidden></label>
         ${Q.photos.length ? ` <button class="qa" id="cclear">Start over</button>` : ''}
