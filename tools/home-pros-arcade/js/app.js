@@ -2276,7 +2276,7 @@ Accounts assistant, Home Pros Group`;
     if (!lines.length) why.push("I couldn't find any lines.");
     if (lines.some(l => !/^\d{8}$/.test(String(l.po || '')))) why.push('A PO number is not 8 clear digits.');
     if (sum !== c(st.chequeTotal)) why.push(`The lines add up to ${$$(sum / 100)}, but the cheque total is ${$$(st.chequeTotal)}.`);
-    if (st.sure === false) why.push('Some of it was hard to read' + (st.unclear ? `: ${st.unclear}` : '.'));
+    if (st.sure === false && !st.keithChecked) why.push('Some of it was hard to read' + (st.unclear ? ` (${st.unclear})` : '') + ': check it against the stub, fix anything wrong below, and tick that it\'s right.');
     return { ok: !why.length, why, sum: sum / 100 };
   }
   function drawCheque() {
@@ -2293,11 +2293,20 @@ Accounts assistant, Home Pros Group`;
         ${Q.previews.map(u => `<img class="rprev" src="${u}" alt="Cheque stub photo">`).join('')}
         <p class="small">Flat, straight on, good light. A long stub can take two photos.</p>
         <span id="cstatus" class="small">${Q.reading ? 'Penny is reading it...' : ''}</span></div>` : '<p><b>Cheque photos need the arcade open in claude.ai.</b></p>'}
-      ${st ? `<div class="q"><h4>2. WHAT PENNY READ</h4>
-        <p>Cheque <b>${esc(st.chequeNo || '?')}</b>, dated <b>${st.chequeDate ? esc(fmtDate(st.chequeDate)) + ', ' + esc(String(st.chequeDate).slice(0, 4)) : '?'}</b>, total <b>${$$(st.chequeTotal)}</b></p>
-        <table><tr><th>PO</th><th>Address</th><th>Adjusts</th><th>Net</th></tr>${(st.lines || []).map(l => `<tr><td>${esc(l.po)}</td><td>${esc(l.address || '')}</td><td>${Number(l.adjusts) ? `<span class="warnc">${$$(l.adjusts)}</span>` : ''}</td><td>${$$(l.net)}</td></tr>`).join('')}
-        <tr><td></td><td><b>Lines add up to</b></td><td></td><td><b class="${chk.ok ? 'okc' : 'warnc'}">${$$(chk.sum)}</b></td></tr></table>
-        ${chk.ok ? '<p class="small okc">Adds up to the cheque total. Check the PO numbers against the stub, then send it.</p>' : `<p class="warnline">${chk.why.map(esc).join(' ')} Retake the photo (flatter, closer, more light) and I'll read it again.</p>`}</div>
+      ${!st && !Q.reading ? `<div class="q"><button class="qa" id="ctype">Type it in instead</button> <span class="small">No photo needed: type the cheque and its lines.</span></div>` : ''}
+      ${st ? `<div class="q cedit"><h4>2. WHAT PENNY READ (FIX ANYTHING THAT'S WRONG)</h4>
+        <div class="crow"><label class="rf"><span>Cheque number</span><input data-cf="chequeNo" inputmode="numeric" value="${esc(st.chequeNo || '')}"></label>
+          <label class="rf"><span>Cheque date</span><input data-cf="chequeDate" type="date" value="${esc(st.chequeDate || '')}"></label>
+          <label class="rf"><span>Cheque total</span><input data-cf="chequeTotal" type="number" step="0.01" inputmode="decimal" value="${st.chequeTotal != null ? esc(String(st.chequeTotal)) : ''}"></label></div>
+        <table><tr><th>PO (8 digits)</th><th>Address</th><th>Adjusts</th><th>Net</th><th></th></tr>${(st.lines || []).map((l, i) => `<tr>
+          <td><input data-ci="${i}" data-ck="po" inputmode="numeric" maxlength="8" value="${esc(l.po)}" class="${/^\d{8}$/.test(String(l.po || '')) ? '' : 'bad'}"></td>
+          <td><input data-ci="${i}" data-ck="address" value="${esc(l.address || '')}"></td>
+          <td><input data-ci="${i}" data-ck="adjusts" type="number" step="0.01" inputmode="decimal" value="${Number(l.adjusts) ? esc(String(l.adjusts)) : ''}"></td>
+          <td><input data-ci="${i}" data-ck="net" type="number" step="0.01" inputmode="decimal" value="${esc(String(l.net))}"></td>
+          <td><button class="qa tiny no" data-cdel="${i}" aria-label="Remove line">&times;</button></td></tr>`).join('')}
+          <tr><td><button class="qa tiny" id="cadd">+ line</button></td><td><b>Lines add up to</b></td><td></td><td><b id="csum" class="${chk.sum === Number(st.chequeTotal) ? 'okc' : 'warnc'}">${$$(chk.sum)}</b></td><td></td></tr></table>
+        ${st.sure === false ? `<label class="rf chk"><input type="checkbox" id="cok" ${st.keithChecked ? 'checked' : ''}> I checked it against the stub and it's right</label>` : ''}
+        <p id="cwhy" class="${chk.ok ? 'small okc' : 'warnline'}">${chk.ok ? 'Adds up to the cheque total. Check the PO numbers against the stub, then send it.' : chk.why.map(esc).join(' ')}</p></div>
       <div class="q send"><button class="qa send ${chk.ok ? '' : 'dim'}" id="csend">Send to Penny: apply it in ServiceMonster</button><span id="cmsg" class="small">${esc(Q.msg)}</span>
         <p class="small">She finds each invoice, pays the ones that match to the cent with one Check payment (cheque date and number), and holds anything that doesn't match, with the reason.</p></div>` : ''}
       ${Q.list.length ? `<div class="q"><h4>RECENT CHEQUES</h4>${Q.list.slice(0, 8).map(x => `<details${x === Q.list[0] ? ' open' : ''}><summary><b>Cheque ${esc((x.stub || {}).chequeNo || '?')}</b> · ${$$((x.stub || {}).chequeTotal)} · <span class="${x.status === 'done' ? 'okc' : x.status === 'problem' || x.status === 'held' ? 'warnc' : ''}">${esc(STATUS[x.status] || x.status || '')}</span></summary>${res(x)}${x.session ? `<p class="small"><a href="${esc(x.session)}" target="_blank" rel="noopener noreferrer">Penny's session</a></p>` : ''}</details>`).join('')}</div>` : ''}
@@ -2315,12 +2324,26 @@ Accounts assistant, Home Pros Group`;
       } catch (e) { Q.stub = null; Q.msg = ''; }
       Q.reading = false; drawCheque();
       const c = chequeCheck(Q.stub);
-      say(!Q.stub ? "I couldn't read that one. Try a clearer photo." : c.ok ? `Cheque ${Q.stub.chequeNo}, ${$$(Q.stub.chequeTotal)}, ${Q.stub.lines.length} lines, and it adds up. Check it and send it to me.` : c.why[0] + ' Better photo, please.');
+      say(!Q.stub ? "I couldn't read that one. Try a clearer photo." : c.ok ? `Cheque ${Q.stub.chequeNo}, ${$$(Q.stub.chequeTotal)}, ${Q.stub.lines.length} lines, and it adds up. Check it and send it to me.` : c.why[0] + ' You can fix it right in the boxes, no new photo needed.');
     };
     const cl = $('cclear'); if (cl) cl.onclick = () => { Q.photos = []; Q.previews = []; Q.stub = null; Q.msg = ''; drawCheque(); };
+    const ct = $('ctype'); if (ct) ct.onclick = () => { Q.stub = { chequeNo: '', chequeDate: '', chequeTotal: null, lines: [{ po: '', address: '', adjusts: 0, net: 0 }], typed: true }; drawCheque(); };
+    // Keith's corrections: update as he types, without losing his place
+    const refresh = () => {
+      const c = chequeCheck(Q.stub), sumEl = $('csum'), why = $('cwhy'), sbtn = $('csend');
+      if (sumEl) { sumEl.textContent = $$(c.sum); sumEl.className = Math.round(c.sum * 100) === Math.round(Number(Q.stub.chequeTotal || 0) * 100) ? 'okc' : 'warnc'; }
+      if (why) { why.className = c.ok ? 'small okc' : 'warnline'; why.textContent = c.ok ? 'Adds up to the cheque total. Check the PO numbers against the stub, then send it.' : c.why.join(' '); }
+      if (sbtn) sbtn.classList.toggle('dim', !c.ok);
+    };
+    $('panel').querySelectorAll('input[data-cf]').forEach(inp => inp.oninput = () => { const k = inp.dataset.cf; Q.stub[k] = k === 'chequeTotal' ? (inp.value === '' ? null : Number(inp.value)) : inp.value.trim(); Q.stub.edited = true; refresh(); });
+    $('panel').querySelectorAll('input[data-ci]').forEach(inp => inp.oninput = () => { const l = Q.stub.lines[+inp.dataset.ci], k = inp.dataset.ck; l[k] = k === 'net' || k === 'adjusts' ? Number(inp.value || 0) : k === 'po' ? inp.value.replace(/\D/g, '') : inp.value; if (k === 'po') inp.classList.toggle('bad', !/^\d{8}$/.test(l.po)); Q.stub.edited = true; refresh(); });
+    $('panel').querySelectorAll('button[data-cdel]').forEach(b => b.onclick = () => { Q.stub.lines.splice(+b.dataset.cdel, 1); Q.stub.edited = true; drawCheque(); });
+    const ca = $('cadd'); if (ca) ca.onclick = () => { Q.stub.lines.push({ po: '', address: '', adjusts: 0, net: 0 }); Q.stub.edited = true; drawCheque(); };
+    const ck = $('cok'); if (ck) ck.onchange = () => { Q.stub.keithChecked = ck.checked; refresh(); };
     const sb = $('csend');
     if (sb) sb.onclick = async () => {
-      if (!chequeCheck(Q.stub).ok) return say("It doesn't add up yet, so I won't touch ServiceMonster. Retake the photo.");
+      const c0 = chequeCheck(Q.stub);
+      if (!c0.ok) return say(c0.why[0] + " Fix it in the boxes above and I'll send it.");
       if (Q.list.some(x => x.stub && String(x.stub.chequeNo) === String(Q.stub.chequeNo) && x.status !== 'problem')) { if (!confirm(`Cheque ${Q.stub.chequeNo} was already sent. Send it again?`)) return; }
       sb.disabled = true; $('cmsg').textContent = ' Saving the photos...';
       const photos = [];

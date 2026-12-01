@@ -595,3 +595,10 @@ body.street .cash, body.office .cash { visibility: hidden; }
 .report .mdays td.neg { color: #ff7a6b; }
 @media (max-width: 600px) { .report .mdays th, .report .mdays td { font-size: 13px; padding: 3px 4px; } }
 .report .mtable { overflow-x: auto; }
+
+.chq .cedit .crow { display: flex; flex-wrap: wrap; gap: 8px; }
+.chq .cedit input { width: 100%; box-sizing: border-box; font: inherit; font-size: 16px; background: #11160f; color: #e8f0e4; border: 2px solid #2f6b2a; padding: 4px 6px; }
+.chq .cedit input.bad { border-color: #d99a1e; }
+.chq .cedit .chk { display: flex; gap: 8px; align-items: center; }
+.chq .cedit .chk input { width: auto; }
+.chq .cedit table td { padding: 3px; }
