@@ -241,9 +241,10 @@
     if (kind === 'duct' && root.HP_DUCT) {
       bunnyGame = HP_DUCT.mount($('bunnyMount'), {
         sound: { blip: () => A.blip(), select: () => A.select(), back: () => A.back(), error: () => A.error(), win: () => A.win() },
-        onBook: () => { closeBunny(); state.history = []; say("Now let's get the real ducts clean. Here's your price."); setTimeout(() => ask('town'), 600); },
+        onWin: () => { const p = HP_BUNNY.award(5); S.celebrate && S.celebrate(); say(p && p.pct > 5 ? `House cleared! You've already got ${p.pct}% off saved, so you keep that.` : "House cleared! That's 5% off your duct cleaning, saved for 30 days. Keep playing or book it in."); return p; },
+        onBook: () => { closeBunny(); state.history = []; say(promoNow() ? `${promoNow().pct}% off, nice cleaning! Let's get your price.` : "Now let's get the real ducts clean. Here's your price."); setTimeout(() => ask('town'), 600); },
       });
-      say('Duct Dash: vacuum every duct and dodge the dust bunnies. Grab a HEPA filter and you can suck them up.');
+      say(promoNow() ? `You've got ${promoNow().pct}% off saved. Play for fun or book it in.` : 'Duct Dash: vacuum every duct and dodge the dust bunnies. Clear the whole house and I\'ll knock 5% off your cleaning.');
       return;
     }
     mountBunny();

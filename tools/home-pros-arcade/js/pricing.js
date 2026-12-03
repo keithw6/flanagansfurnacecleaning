@@ -61,7 +61,7 @@
     const pct = promo && (promo.pct === 5 || promo.pct === 10) ? promo.pct : 0;
     if (pct) {
       const before = lines.reduce((s, l) => s + l.amount, 0);
-      lines.push({ key: 'promo', label: `Dust Bunny Blaster prize: ${pct}% off`, detail: promo.code ? 'Code ' + promo.code : '', amount: -Math.round(before * pct) / 100 });
+      lines.push({ key: 'promo', label: `Arcade game prize: ${pct}% off`, detail: promo.code ? 'Code ' + promo.code : '', amount: -Math.round(before * pct) / 100 });
     }
     const subtotal = Math.round(lines.reduce((s, l) => s + l.amount, 0) * 100) / 100;
     const tax = Math.round(subtotal * cfg.tax.rate * 100) / 100;

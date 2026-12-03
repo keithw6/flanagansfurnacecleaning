@@ -321,5 +321,6 @@
 
   // once a booking goes through, the prize is used
   function spend() { try { localStorage.removeItem(KEY_PRIZE); } catch (e) { } }
-  root.HP_BUNNY = { mount, prize, spend, GOAL5, GOAL10 };
+  // award(pct): another game's win (Duct Dash: 5% for clearing a house). Keeps the better prize.
+  root.HP_BUNNY = { mount, prize, spend, award: savePrize, GOAL5, GOAL10 };
 })(window);

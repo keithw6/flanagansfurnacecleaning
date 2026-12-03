@@ -693,7 +693,7 @@ body.street .cash, body.office .cash { visibility: hidden; }
       <button type="button" class="howto-close" id="bunnyClose" aria-label="Close">&times; BACK TO THE COUNTER</button>
       <div class="gpick" role="tablist" aria-label="Pick a game">
         <button type="button" class="gtab" role="tab" data-game="bunny">DUST BUNNY BLASTER<small>Win up to 10% off</small></button>
-        <button type="button" class="gtab" role="tab" data-game="duct">DUCT DASH<small>Clear the ducts</small></button>
+        <button type="button" class="gtab" role="tab" data-game="duct">DUCT DASH<small>Clear a house: 5% off</small></button>
       </div>
       <div id="bunnyMount"></div>
     </div>
@@ -1065,7 +1065,7 @@ if (typeof globalThis !== 'undefined') globalThis.HP_CONFIG = HP_CONFIG;
     const pct = promo && (promo.pct === 5 || promo.pct === 10) ? promo.pct : 0;
     if (pct) {
       const before = lines.reduce((s, l) => s + l.amount, 0);
-      lines.push({ key: 'promo', label: `Dust Bunny Blaster prize: ${pct}% off`, detail: promo.code ? 'Code ' + promo.code : '', amount: -Math.round(before * pct) / 100 });
+      lines.push({ key: 'promo', label: `Arcade game prize: ${pct}% off`, detail: promo.code ? 'Code ' + promo.code : '', amount: -Math.round(before * pct) / 100 });
     }
     const subtotal = Math.round(lines.reduce((s, l) => s + l.amount, 0) * 100) / 100;
     const tax = Math.round(subtotal * cfg.tax.rate * 100) / 100;
@@ -2374,7 +2374,8 @@ window.HP_OFFICE_DATA = {"generatedAt":"2026-11-16T09:01:02","capacity":{"from":
 
   // once a booking goes through, the prize is used
   function spend() { try { localStorage.removeItem(KEY_PRIZE); } catch (e) { } }
-  root.HP_BUNNY = { mount, prize, spend, GOAL5, GOAL10 };
+  // award(pct): another game's win (Duct Dash: 5% for clearing a house). Keeps the better prize.
+  root.HP_BUNNY = { mount, prize, spend, award: savePrize, GOAL5, GOAL10 };
 })(window);
 
 </script>
@@ -2442,7 +2443,7 @@ window.HP_OFFICE_DATA = {"generatedAt":"2026-11-16T09:01:02","capacity":{"from":
         <button type="button" class="dd-b right" data-d="right" aria-label="Right">&#9654;</button>
         <button type="button" class="dd-b down" data-d="down" aria-label="Down">&#9660;</button>
       </div>
-      <p class="dd-help">Arrow keys, WASD, swipe, or the buttons. Clear the dust, dodge the dust bunnies, grab a HEPA filter to suck them up.</p>
+      <p class="dd-help">Arrow keys, WASD, swipe, or the buttons. Clear the dust, dodge the dust bunnies, grab a HEPA filter to suck them up. <b>Clear a whole house and win 5% off your duct cleaning.</b></p>
       <div class="dd-end" hidden><button type="button" class="qa send dd-book">Book a real duct cleaning</button> <button type="button" class="qa dd-again">Play again</button></div>
     </div>`;
     const cv = el.querySelector('canvas'), g = cv.getContext('2d');
@@ -2547,7 +2548,12 @@ window.HP_OFFICE_DATA = {"generatedAt":"2026-11-16T09:01:02","capacity":{"from":
         if (here === 2) { game.score += 50; game.fright = Math.max(2.5, 7 - (game.level - 1) * 0.7); game.chain = 0; game.b.forEach(b => { if (b.state === 'out' || b.state === 'home' || b.state === 'leave') { b.dizzy = 1; if (b.state === 'out') b.dir = OPP[b.dir]; } }); play('select'); }
         else { game.score += 10; if (game.eaten % 6 === 0) play('blip'); }
         if ((game.eaten === 60 || game.eaten === 130) && !game.bonus) { const k = BONUS[Math.min(BONUS.length - 1, game.level - 1)]; game.bonus = { name: k[0], pts: k[1], color: k[2], until: game.t + 9 }; }
-        if (game.left <= 0) { game.state = 'clear'; game.at = game.t; play('win'); return; }
+        if (game.left <= 0) {
+          game.state = 'clear'; game.at = game.t; play('win');
+          // first house cleared: 5% off a real cleaning
+          if (!game.won) { game.won = true; let pr = null; try { pr = opts.onWin && opts.onWin(); } catch (e) { } game.prize = pr || { pct: 5 }; showEnd(true); }
+          return;
+        }
       }
       if (game.bonus) {
         if (game.t > game.bonus.until) game.bonus = null;
@@ -2577,7 +2583,13 @@ window.HP_OFFICE_DATA = {"generatedAt":"2026-11-16T09:01:02","capacity":{"from":
       if (game.lives <= 0) { game.state = 'over'; game.at = game.t; if (game.score > hi()) store.set(KEY_HI, game.score); showEnd(true); return; }
       resetActors(); game.state = 'play';
     }
-    function showEnd(on) { const e = el.querySelector('.dd-end'); if (e) e.hidden = !on; }
+    function showEnd(on) {
+      const e = el.querySelector('.dd-end'); if (!e) return;
+      e.hidden = !(on || (game && game.won));
+      const bk = el.querySelector('.dd-book'), ag = el.querySelector('.dd-again');
+      if (bk) bk.textContent = game && game.prize ? `Book with my ${game.prize.pct}% off` : 'Book a real duct cleaning';
+      if (ag) ag.hidden = !(game && game.state === 'over');
+    }
 
     // ------------------------------------------------------------------- draw
     function px(x, y, w, h, c) { g.fillStyle = c; g.fillRect(Math.round(x), Math.round(y), w, h); }
@@ -2664,14 +2676,15 @@ window.HP_OFFICE_DATA = {"generatedAt":"2026-11-16T09:01:02","capacity":{"from":
       // banners
       const mid = HUD + 11 * T + 1;
       if (game.state === 'title') {
-        px(10, HUD + 40, W - 20, 64, 'rgba(10,13,11,.92)');
+        px(10, HUD + 40, W - 20, 68, 'rgba(10,13,11,.92)');
         text('DUCT DASH', W / 2, HUD + 46, '#3faa35', 'center');
         text('Vacuum every duct clean.', W / 2, HUD + 60, '#fff', 'center');
         text('Dodge the dust bunnies.', W / 2, HUD + 69, '#fff', 'center');
         text('HEPA filter = suck them up!', W / 2, HUD + 78, '#7fd6ff', 'center');
-        if (Math.floor(game.t * 2) % 2) text('TAP OR PRESS A KEY TO START', W / 2, HUD + 92, '#ffd34d', 'center');
+        text('Clear a house: 5% OFF!', W / 2, HUD + 86, '#ffd34d', 'center');
+        if (Math.floor(game.t * 2) % 2) text('TAP OR PRESS A KEY TO START', W / 2, HUD + 96, '#fff', 'center');
       } else if (game.state === 'play' && game.ready > 0) text('READY!', W / 2, mid, '#ffd34d', 'center');
-      else if (game.state === 'clear') { text('DUCTS CLEAN!', W / 2, mid, '#7fd66f', 'center'); }
+      else if (game.state === 'clear') { text('DUCTS CLEAN!', W / 2, mid - 6, '#7fd66f', 'center'); if (game.won && game.level === 1) text('YOU WON 5% OFF!', W / 2, mid + 4, '#ffd34d', 'center'); }
       else if (game.state === 'over') {
         px(14, HUD + 50, W - 28, 44, 'rgba(10,13,11,.92)');
         text('GAME OVER', W / 2, HUD + 56, '#ff7a6b', 'center');
@@ -2683,7 +2696,7 @@ window.HP_OFFICE_DATA = {"generatedAt":"2026-11-16T09:01:02","capacity":{"from":
     // --------------------------------------------------------------- controls
     function start() {
       if (game.state === 'title') { game.state = 'play'; game.ready = 1.6; play('select'); }
-      else if (game.state === 'over') { showEnd(false); newGame(); game.state = 'play'; play('select'); }
+      else if (game.state === 'over') { const won = game.won, prize = game.prize; newGame(); game.won = won; game.prize = prize; showEnd(false); game.state = 'play'; play('select'); }
     }
     function steer(d) {
       if (!game) return;
@@ -3847,9 +3860,10 @@ window.HP_OFFICE_DATA = {"generatedAt":"2026-11-16T09:01:02","capacity":{"from":
     if (kind === 'duct' && root.HP_DUCT) {
       bunnyGame = HP_DUCT.mount($('bunnyMount'), {
         sound: { blip: () => A.blip(), select: () => A.select(), back: () => A.back(), error: () => A.error(), win: () => A.win() },
-        onBook: () => { closeBunny(); state.history = []; say("Now let's get the real ducts clean. Here's your price."); setTimeout(() => ask('town'), 600); },
+        onWin: () => { const p = HP_BUNNY.award(5); S.celebrate && S.celebrate(); say(p && p.pct > 5 ? `House cleared! You've already got ${p.pct}% off saved, so you keep that.` : "House cleared! That's 5% off your duct cleaning, saved for 30 days. Keep playing or book it in."); return p; },
+        onBook: () => { closeBunny(); state.history = []; say(promoNow() ? `${promoNow().pct}% off, nice cleaning! Let's get your price.` : "Now let's get the real ducts clean. Here's your price."); setTimeout(() => ask('town'), 600); },
       });
-      say('Duct Dash: vacuum every duct and dodge the dust bunnies. Grab a HEPA filter and you can suck them up.');
+      say(promoNow() ? `You've got ${promoNow().pct}% off saved. Play for fun or book it in.` : 'Duct Dash: vacuum every duct and dodge the dust bunnies. Clear the whole house and I\'ll knock 5% off your cleaning.');
       return;
     }
     mountBunny();

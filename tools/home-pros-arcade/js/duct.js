@@ -61,7 +61,7 @@
         <button type="button" class="dd-b right" data-d="right" aria-label="Right">&#9654;</button>
         <button type="button" class="dd-b down" data-d="down" aria-label="Down">&#9660;</button>
       </div>
-      <p class="dd-help">Arrow keys, WASD, swipe, or the buttons. Clear the dust, dodge the dust bunnies, grab a HEPA filter to suck them up.</p>
+      <p class="dd-help">Arrow keys, WASD, swipe, or the buttons. Clear the dust, dodge the dust bunnies, grab a HEPA filter to suck them up. <b>Clear a whole house and win 5% off your duct cleaning.</b></p>
       <div class="dd-end" hidden><button type="button" class="qa send dd-book">Book a real duct cleaning</button> <button type="button" class="qa dd-again">Play again</button></div>
     </div>`;
     const cv = el.querySelector('canvas'), g = cv.getContext('2d');
@@ -166,7 +166,12 @@
         if (here === 2) { game.score += 50; game.fright = Math.max(2.5, 7 - (game.level - 1) * 0.7); game.chain = 0; game.b.forEach(b => { if (b.state === 'out' || b.state === 'home' || b.state === 'leave') { b.dizzy = 1; if (b.state === 'out') b.dir = OPP[b.dir]; } }); play('select'); }
         else { game.score += 10; if (game.eaten % 6 === 0) play('blip'); }
         if ((game.eaten === 60 || game.eaten === 130) && !game.bonus) { const k = BONUS[Math.min(BONUS.length - 1, game.level - 1)]; game.bonus = { name: k[0], pts: k[1], color: k[2], until: game.t + 9 }; }
-        if (game.left <= 0) { game.state = 'clear'; game.at = game.t; play('win'); return; }
+        if (game.left <= 0) {
+          game.state = 'clear'; game.at = game.t; play('win');
+          // first house cleared: 5% off a real cleaning
+          if (!game.won) { game.won = true; let pr = null; try { pr = opts.onWin && opts.onWin(); } catch (e) { } game.prize = pr || { pct: 5 }; showEnd(true); }
+          return;
+        }
       }
       if (game.bonus) {
         if (game.t > game.bonus.until) game.bonus = null;
@@ -196,7 +201,13 @@
       if (game.lives <= 0) { game.state = 'over'; game.at = game.t; if (game.score > hi()) store.set(KEY_HI, game.score); showEnd(true); return; }
       resetActors(); game.state = 'play';
     }
-    function showEnd(on) { const e = el.querySelector('.dd-end'); if (e) e.hidden = !on; }
+    function showEnd(on) {
+      const e = el.querySelector('.dd-end'); if (!e) return;
+      e.hidden = !(on || (game && game.won));
+      const bk = el.querySelector('.dd-book'), ag = el.querySelector('.dd-again');
+      if (bk) bk.textContent = game && game.prize ? `Book with my ${game.prize.pct}% off` : 'Book a real duct cleaning';
+      if (ag) ag.hidden = !(game && game.state === 'over');
+    }
 
     // ------------------------------------------------------------------- draw
     function px(x, y, w, h, c) { g.fillStyle = c; g.fillRect(Math.round(x), Math.round(y), w, h); }
@@ -283,14 +294,15 @@
       // banners
       const mid = HUD + 11 * T + 1;
       if (game.state === 'title') {
-        px(10, HUD + 40, W - 20, 64, 'rgba(10,13,11,.92)');
+        px(10, HUD + 40, W - 20, 68, 'rgba(10,13,11,.92)');
         text('DUCT DASH', W / 2, HUD + 46, '#3faa35', 'center');
         text('Vacuum every duct clean.', W / 2, HUD + 60, '#fff', 'center');
         text('Dodge the dust bunnies.', W / 2, HUD + 69, '#fff', 'center');
         text('HEPA filter = suck them up!', W / 2, HUD + 78, '#7fd6ff', 'center');
-        if (Math.floor(game.t * 2) % 2) text('TAP OR PRESS A KEY TO START', W / 2, HUD + 92, '#ffd34d', 'center');
+        text('Clear a house: 5% OFF!', W / 2, HUD + 86, '#ffd34d', 'center');
+        if (Math.floor(game.t * 2) % 2) text('TAP OR PRESS A KEY TO START', W / 2, HUD + 96, '#fff', 'center');
       } else if (game.state === 'play' && game.ready > 0) text('READY!', W / 2, mid, '#ffd34d', 'center');
-      else if (game.state === 'clear') { text('DUCTS CLEAN!', W / 2, mid, '#7fd66f', 'center'); }
+      else if (game.state === 'clear') { text('DUCTS CLEAN!', W / 2, mid - 6, '#7fd66f', 'center'); if (game.won && game.level === 1) text('YOU WON 5% OFF!', W / 2, mid + 4, '#ffd34d', 'center'); }
       else if (game.state === 'over') {
         px(14, HUD + 50, W - 28, 44, 'rgba(10,13,11,.92)');
         text('GAME OVER', W / 2, HUD + 56, '#ff7a6b', 'center');
@@ -302,7 +314,7 @@
     // --------------------------------------------------------------- controls
     function start() {
       if (game.state === 'title') { game.state = 'play'; game.ready = 1.6; play('select'); }
-      else if (game.state === 'over') { showEnd(false); newGame(); game.state = 'play'; play('select'); }
+      else if (game.state === 'over') { const won = game.won, prize = game.prize; newGame(); game.won = won; game.prize = prize; showEnd(false); game.state = 'play'; play('select'); }
     }
     function steer(d) {
       if (!game) return;
