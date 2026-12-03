@@ -232,21 +232,40 @@
   document.addEventListener('keydown', e => { if (e.key === 'Escape' && $('howtoModal') && !$('howtoModal').hidden) { e.stopPropagation(); closeHowTo(); } }, true);
 
   /* Dust Bunny Blaster: the game brochure on the counter */
-  let bunnyBack = null, bunnyGame = null;
+  let bunnyBack = null, bunnyGame = null, gameKind = 'bunny';
+  // two games behind the counter button: Dust Bunny Blaster (the discount game) and Duct Dash
+  function mountGame(kind) {
+    gameKind = kind;
+    if (bunnyGame) { bunnyGame.stop(); bunnyGame = null; }
+    document.querySelectorAll('#bunnyModal .gtab').forEach(b => { const on = b.dataset.game === kind; b.classList.toggle('on', on); b.setAttribute('aria-selected', on ? 'true' : 'false'); });
+    if (kind === 'duct' && root.HP_DUCT) {
+      bunnyGame = HP_DUCT.mount($('bunnyMount'), {
+        sound: { blip: () => A.blip(), select: () => A.select(), back: () => A.back(), error: () => A.error(), win: () => A.win() },
+        onBook: () => { closeBunny(); state.history = []; say("Now let's get the real ducts clean. Here's your price."); setTimeout(() => ask('town'), 600); },
+      });
+      say('Duct Dash: vacuum every duct and dodge the dust bunnies. Grab a HEPA filter and you can suck them up.');
+      return;
+    }
+    mountBunny();
+  }
+  document.querySelectorAll('#bunnyModal .gtab').forEach(b => b.onclick = () => { A.select(); mountGame(b.dataset.game); });
   function openBunny() {
     const m = $('bunnyModal');
     if (!m || !root.HP_BUNNY) return;
+    bunnyBack = document.activeElement;
+    m.hidden = false; m.scrollTop = 0;
+    $('bunnyClose').focus();
+    A.select();
+    if (S.mood) S.mood('talk');
+    mountGame(gameKind);
+  }
+  function mountBunny() {
     if (bunnyGame) bunnyGame.stop();
     bunnyGame = HP_BUNNY.mount($('bunnyMount'), {
       sound: { blip: () => A.blip(), select: () => A.select(), back: () => A.back(), error: () => A.error(), win: () => A.win() },
       onResult: (p, hits) => { if (p && hits >= HP_BUNNY.GOAL5) { S.celebrate && S.celebrate(); } },
       onBook: p => { closeBunny(); state.history = []; say(p ? `${p.pct}% off, nice shooting! Let's get your price.` : "Let's get your price."); setTimeout(() => ask('town'), 600); },
     });
-    bunnyBack = document.activeElement;
-    m.hidden = false; m.scrollTop = 0;
-    $('bunnyClose').focus();
-    A.select();
-    if (S.mood) S.mood('talk');
     say(promoNow() ? `You've got ${promoNow().pct}% off saved. Play again or book it in.` : 'Those dust bunnies are breeding in the vents. Zap 15 and I\'ll knock 5% off. Zap 18 and it\'s 10%.');
   }
   function closeBunny() {

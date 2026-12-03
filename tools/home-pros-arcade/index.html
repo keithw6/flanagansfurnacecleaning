@@ -40,10 +40,10 @@
         <span class="howto-txt">HOW WE<br>CLEAN</span>
         <span class="howto-go" aria-hidden="true">&#9654; 7 STEPS</span>
       </button>
-      <button type="button" class="howto bunny-btn" id="bunnyBtn" aria-label="Dust Bunny Blaster: play to win up to 10% off">
+      <button type="button" class="howto bunny-btn" id="bunnyBtn" aria-label="Games: Dust Bunny Blaster (win up to 10% off) or Duct Dash">
         <span class="bunny-ico" aria-hidden="true"></span>
-        <span class="howto-txt">WIN UP TO<br>10% OFF</span>
-        <span class="howto-go" aria-hidden="true">&#9654; PLAY</span>
+        <span class="howto-txt">PLAY &amp; WIN<br>UP TO 10% OFF</span>
+        <span class="howto-go" aria-hidden="true">&#9654; 2 GAMES</span>
       </button>
     </div>
 
@@ -67,9 +67,13 @@
     </div>
   </div>
 
-  <div class="howto-modal" id="bunnyModal" role="dialog" aria-modal="true" aria-label="Dust Bunny Blaster" hidden>
+  <div class="howto-modal" id="bunnyModal" role="dialog" aria-modal="true" aria-label="Arcade games" hidden>
     <div class="howto-box bunny-box">
       <button type="button" class="howto-close" id="bunnyClose" aria-label="Close">&times; BACK TO THE COUNTER</button>
+      <div class="gpick" role="tablist" aria-label="Pick a game">
+        <button type="button" class="gtab" role="tab" data-game="bunny">DUST BUNNY BLASTER<small>Win up to 10% off</small></button>
+        <button type="button" class="gtab" role="tab" data-game="duct">DUCT DASH<small>Clear the ducts</small></button>
+      </div>
       <div id="bunnyMount"></div>
     </div>
   </div>
@@ -96,6 +100,7 @@
 <script src="js/live.js"></script>
 <script src="js/process.js"></script>
 <script src="js/bunny.js"></script>
+<script src="js/duct.js"></script>
 <script src="js/expense-pdf.js"></script>
 <script src="js/statement.js"></script>
 <script src="js/scene.js"></script>

@@ -602,3 +602,18 @@ body.street .cash, body.office .cash { visibility: hidden; }
 .chq .cedit .chk { display: flex; gap: 8px; align-items: center; }
 .chq .cedit .chk input { width: auto; }
 .chq .cedit table td { padding: 3px; }
+
+/* game picker + Duct Dash */
+.gpick { display: flex; gap: 8px; padding: 12px 20px 0; flex-wrap: wrap; }
+.gtab { flex: 1 1 200px; font-family: var(--pixel); font-size: 15px; color: #c9cfcb; background: #151a17; border: 3px solid #2f6b2a; padding: 8px 10px; cursor: pointer; text-align: left; }
+.gtab small { display: block; font-family: system-ui, sans-serif; font-size: 13px; color: #9aa49d; margin-top: 3px; }
+.gtab.on { color: #ffcf3a; border-color: #ffcf3a; background: #1f2a1c; }
+.dd-wrap { padding: 14px 20px 20px; text-align: center; }
+.dd-cv { width: 100%; max-width: 456px; image-rendering: pixelated; image-rendering: crisp-edges; border: 4px solid #2f6b2a; background: #0d110f; touch-action: none; display: block; margin: 0 auto; }
+.dd-pad { display: grid; grid-template-columns: repeat(3, 58px); grid-template-rows: repeat(2, 50px); gap: 6px; justify-content: center; margin: 12px auto 4px; }
+.dd-b { font-size: 22px; background: #1f2a1c; color: #ffcf3a; border: 3px solid #3faa35; touch-action: none; cursor: pointer; }
+.dd-b.up { grid-column: 2; grid-row: 1; } .dd-b.left { grid-column: 1; grid-row: 2; } .dd-b.down { grid-column: 2; grid-row: 2; } .dd-b.right { grid-column: 3; grid-row: 2; }
+.dd-b:active { background: #3faa35; color: #10140f; }
+.dd-help { font-family: system-ui, sans-serif; font-size: 14px; color: #c9cfcb; margin: 8px 0 0; }
+.dd-end { margin-top: 12px; display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; }
+@media (hover: hover) and (pointer: fine) { .dd-pad { display: none; } }
