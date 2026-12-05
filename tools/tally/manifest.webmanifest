@@ -1,0 +1,11 @@
+{
+  "name": "Tally Crew",
+  "short_name": "Tally Crew",
+  "description": "Daily time, jobs, parts and receipts. One report to the manager at day's end.",
+  "start_url": "./crew.html",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#f2f3f5",
+  "theme_color": "#1f4f7a",
+  "icons": [{ "src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }]
+}

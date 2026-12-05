@@ -1,0 +1,1243 @@
+<!DOCTYPE html>
+<html lang="en-CA">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tally Office: crew reports, payroll, expenses and job costing</title>
+<meta name="description" content="Collects the daily reports from Tally Crew phones and turns them into timesheets, an expense ledger, job costing, and reports for the accountant, the general manager and the owner.">
+<meta name="robots" content="noindex, nofollow">
+<link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2064%2064%22%3E%3Crect%20width%3D%2264%22%20height%3D%2264%22%20rx%3D%2214%22%20fill%3D%22%231f4f7a%22%2F%3E%3Crect%20x%3D%2214%22%20y%3D%2212%22%20width%3D%2236%22%20height%3D%2242%22%20rx%3D%224%22%20fill%3D%22%23fff%22%2F%3E%3Cpath%20d%3D%22M21%2024h22M21%2032h22M21%2040h13%22%20stroke%3D%22%231f4f7a%22%20stroke-width%3D%223.5%22%20stroke-linecap%3D%22round%22%2F%3E%3Ccircle%20cx%3D%2244%22%20cy%3D%2244%22%20r%3D%229%22%20fill%3D%22%23e07a1f%22%2F%3E%3Cpath%20d%3D%22M40%2044l3%203%205-6%22%20stroke%3D%22%23fff%22%20stroke-width%3D%222.6%22%20fill%3D%22none%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%2F%3E%3C%2Fsvg%3E">
+<style>
+/* Tally - shared styles. body.crew = phone app, body.office = PC app.
+   Light by default, dark under the OS setting, print layout at the end. */
+:root {
+  color-scheme: light;
+  --bg: #f2f3f5; --card: #ffffff; --soft: #eef0f3; --line: #d6dae0; --line-soft: #e6e9ed;
+  --ink: #14181d; --text: #2e353d; --muted: #66707b;
+  --brand: #1f4f7a; --brand-ink: #fff; --brand-soft: #e3edf6; --accent: #e07a1f;
+  --good: #1d7f3a; --warn: #a86b00; --bad: #c0392b; --info: #1f4f7a;
+  --bar: #2f6fa6;
+  --radius: 12px;
+  --b: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --bg: #101317; --card: #181c21; --soft: #20252b; --line: #343b43; --line-soft: #2a3037;
+    --ink: #f1f3f5; --text: #d3d8de; --muted: #939ca6;
+    --brand: #5fa3dc; --brand-ink: #07111a; --brand-soft: #1b2a38; --accent: #f0994a;
+    --good: #55c27a; --warn: #e3ac3a; --bad: #ef6f62; --info: #5fa3dc;
+    --bar: #5fa3dc;
+  }
+}
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.45 var(--b); }
+h1, h2, h3, h4 { color: var(--ink); line-height: 1.2; margin: 0 0 .45em; }
+h1 { font-size: 1.5rem; } h2 { font-size: 1.25rem; } h3 { font-size: 1.05rem; } h4 { font-size: .8rem; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin: 1em 0 .4em; }
+a { color: var(--brand); }
+.small { font-size: .82rem; color: var(--muted); }
+.muted { color: var(--muted); }
+.grow { flex: 1; }
+.right { text-align: right; }
+.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.hide { display: none !important; }
+.print-only { display: none; }
+
+/* cards & layout */
+.card { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 14px 16px; margin-bottom: 12px; }
+.card.tight { padding: 10px 12px; }
+.row { display: flex; gap: 10px; align-items: flex-end; flex-wrap: wrap; }
+.row + .row { margin-top: 10px; }
+.stack > * + * { margin-top: 10px; }
+.grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.grid3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+
+/* fields */
+.fld { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.fld > span { font-size: .78rem; font-weight: 600; color: var(--muted); }
+input, select, textarea { font: inherit; color: var(--ink); background: var(--card); border: 1px solid var(--line); border-radius: 9px; padding: 10px 11px; width: 100%; min-height: 44px; }
+textarea { min-height: 70px; resize: vertical; }
+input:focus, select:focus, textarea:focus { outline: 2px solid var(--brand); outline-offset: 0; border-color: var(--brand); }
+input[type=checkbox] { width: 22px; height: 22px; min-height: 0; accent-color: var(--brand); }
+.chk { display: flex; gap: 10px; align-items: center; font-weight: 500; }
+
+/* buttons */
+.btn { font: 600 .95rem var(--b); border: 0; border-radius: 10px; padding: 11px 16px; min-height: 44px; background: var(--brand); color: var(--brand-ink); cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 6px; text-decoration: none; }
+.btn:active { transform: translateY(1px); }
+.btn-o { background: transparent; color: var(--brand); box-shadow: inset 0 0 0 1.5px var(--brand); }
+.btn-q { background: var(--soft); color: var(--ink); }
+.btn-bad { background: var(--bad); color: #fff; }
+.btn-good { background: var(--good); color: #fff; }
+.btn-sm { min-height: 34px; padding: 6px 11px; font-size: .85rem; }
+.btn-big { width: 100%; min-height: 64px; font-size: 1.15rem; border-radius: 14px; }
+.btn[disabled] { opacity: .45; cursor: default; }
+.linkbtn { background: none; border: 0; color: var(--brand); font: inherit; font-weight: 600; cursor: pointer; padding: 4px; }
+
+/* flags */
+.flag { display: flex; gap: 8px; align-items: flex-start; padding: 7px 10px; border-radius: 8px; margin-top: 6px; font-size: .9rem; background: var(--soft); }
+.flag::before { font-weight: 700; flex: none; }
+.flag.bad { background: color-mix(in srgb, var(--bad) 13%, var(--card)); } .flag.bad::before { content: '✕'; color: var(--bad); }
+.flag.warn { background: color-mix(in srgb, var(--warn) 14%, var(--card)); } .flag.warn::before { content: '!'; color: var(--warn); }
+.flag.info::before { content: 'i'; color: var(--info); }
+.flag.ok { background: color-mix(in srgb, var(--good) 12%, var(--card)); } .flag.ok::before { content: '✓'; color: var(--good); }
+.tag { display: inline-block; font-size: .72rem; font-weight: 700; padding: 2px 8px; border-radius: 99px; background: var(--soft); color: var(--ink); white-space: nowrap; }
+.tag.good { background: color-mix(in srgb, var(--good) 18%, var(--card)); }
+.tag.warn { background: color-mix(in srgb, var(--warn) 20%, var(--card)); }
+.tag.bad { background: color-mix(in srgb, var(--bad) 18%, var(--card)); }
+
+#toast { position: fixed; left: 50%; bottom: 90px; transform: translateX(-50%) translateY(20px); background: var(--ink); color: var(--bg); padding: 10px 16px; border-radius: 10px; font-weight: 600; opacity: 0; transition: .2s; pointer-events: none; z-index: 99; max-width: 90vw; }
+#toast.on { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+/* ============ PHONE APP ============ */
+body.crew { padding-bottom: 84px; }
+.crew .top { position: sticky; top: 0; z-index: 5; background: var(--brand); color: var(--brand-ink); padding: 10px 16px calc(10px); padding-top: max(10px, env(safe-area-inset-top)); display: flex; align-items: center; gap: 10px; }
+@media (prefers-color-scheme: dark) { .crew .top { background: #14212d; color: var(--ink); } }
+.crew .top .who { flex: 1; min-width: 0; }
+.crew .top b { display: block; font-size: 1.05rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.crew .top small { opacity: .8; font-size: .8rem; }
+.crew .top .gear { background: rgba(255,255,255,.15); color: inherit; border: 0; border-radius: 10px; width: 44px; height: 44px; font-size: 1.3rem; cursor: pointer; }
+.crew main { padding: 12px; max-width: 640px; margin: 0 auto; }
+.crew .nav { position: fixed; left: 0; right: 0; bottom: 0; z-index: 6; background: var(--card); border-top: 1px solid var(--line); display: grid; grid-template-columns: repeat(4, 1fr); padding-bottom: env(safe-area-inset-bottom); }
+.crew .nav button { background: none; border: 0; padding: 9px 0 10px; font: 600 .74rem var(--b); color: var(--muted); display: flex; flex-direction: column; align-items: center; gap: 2px; cursor: pointer; position: relative; }
+.crew .nav button i { font-style: normal; font-size: 1.35rem; line-height: 1; }
+.crew .nav button[aria-selected=true] { color: var(--brand); }
+.crew .nav .badge { position: absolute; top: 4px; left: calc(50% + 8px); background: var(--accent); color: #fff; border-radius: 99px; font-size: .66rem; padding: 1px 6px; }
+.crew .panel { display: none; } .crew .panel.on { display: block; }
+.clock { text-align: center; }
+.clock .big { font-size: 2.6rem; font-weight: 800; color: var(--ink); font-variant-numeric: tabular-nums; letter-spacing: -.02em; }
+.clock .state { font-weight: 700; }
+.times { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 12px; text-align: left; }
+.stat { background: var(--soft); border-radius: 10px; padding: 8px 10px; }
+.stat b { display: block; font-size: 1.25rem; color: var(--ink); font-variant-numeric: tabular-nums; }
+.stat span { font-size: .75rem; color: var(--muted); font-weight: 600; }
+.stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.item { display: flex; gap: 12px; align-items: center; padding: 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--card); margin-bottom: 8px; cursor: pointer; width: 100%; text-align: left; font: inherit; color: inherit; }
+.item .t { flex: 1; min-width: 0; }
+.item .t b { display: block; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.item .t small { color: var(--muted); }
+.item img, .thumb { width: 52px; height: 52px; object-fit: cover; border-radius: 8px; background: var(--soft); flex: none; }
+.thumbs { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
+.thumbs .ph { position: relative; }
+.thumbs .ph img { width: 84px; height: 84px; object-fit: cover; border-radius: 10px; display: block; }
+.thumbs .ph button { position: absolute; top: -6px; right: -6px; width: 26px; height: 26px; border-radius: 50%; border: 0; background: var(--bad); color: #fff; font-weight: 700; cursor: pointer; }
+.photo-btn { position: relative; overflow: hidden; }
+.photo-btn input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+.sheet { position: fixed; inset: 0; z-index: 20; background: rgba(0,0,0,.45); display: none; align-items: flex-end; justify-content: center; }
+.sheet.on { display: flex; }
+.sheet .in { background: var(--bg); width: 100%; max-width: 640px; max-height: 94vh; overflow-y: auto; border-radius: 18px 18px 0 0; padding: 14px 14px calc(18px + env(safe-area-inset-bottom)); }
+.sheet .hd { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; position: sticky; top: -14px; background: var(--bg); padding: 6px 0; z-index: 2; }
+.sheet .hd h2 { flex: 1; margin: 0; }
+.parts-row { display: grid; grid-template-columns: 1fr 70px 40px; gap: 6px; align-items: center; margin-top: 6px; }
+.parts-row button { height: 44px; border: 0; border-radius: 9px; background: var(--soft); color: var(--bad); font-weight: 800; font-size: 1.1rem; cursor: pointer; }
+.empty { text-align: center; color: var(--muted); padding: 22px 10px; }
+.big-total { font-size: 1.8rem; font-weight: 800; color: var(--ink); }
+
+/* ============ OFFICE APP ============ */
+.office .hdr { position: sticky; top: 0; z-index: 10; background: var(--brand); color: var(--brand-ink); box-shadow: 0 2px 8px rgba(0,0,0,.15); }
+@media (prefers-color-scheme: dark) { .office .hdr { background: #14212d; color: var(--ink); } }
+.office .hdr-in { max-width: 1400px; margin: 0 auto; padding: 0 18px; display: flex; align-items: center; gap: 18px; min-height: 58px; flex-wrap: wrap; }
+.office .logo { font-weight: 800; font-size: 1.2rem; letter-spacing: .02em; white-space: nowrap; }
+.office .logo span { display: block; font-size: .7rem; font-weight: 500; opacity: .8; margin-top: -2px; }
+.office .tabs { display: flex; gap: 2px; flex-wrap: wrap; flex: 1; }
+.office .tab { background: none; border: 0; color: inherit; opacity: .8; font: 600 .9rem var(--b); padding: 9px 12px; border-radius: 7px; cursor: pointer; }
+.office .tab:hover { opacity: 1; background: rgba(255,255,255,.1); }
+.office .tab[aria-selected=true] { opacity: 1; background: rgba(255,255,255,.18); box-shadow: inset 0 -2px 0 currentColor; }
+.office main { max-width: 1400px; margin: 0 auto; padding: 18px; }
+.office .panel { display: none; } .office .panel.on { display: block; }
+.office input, .office select, .office textarea { min-height: 38px; padding: 7px 9px; font-size: .92rem; }
+.office .btn { min-height: 38px; padding: 8px 14px; font-size: .9rem; }
+.office .btn-sm { min-height: 30px; padding: 4px 10px; font-size: .82rem; }
+.toolbar { display: flex; gap: 10px; align-items: flex-end; flex-wrap: wrap; margin-bottom: 14px; }
+.kpis { display: grid; grid-template-columns: repeat(auto-fill, minmax(165px, 1fr)); gap: 10px; margin-bottom: 14px; }
+.kpi { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 12px 14px; }
+.kpi span { font-size: .75rem; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; }
+.kpi b { display: block; font-size: 1.55rem; color: var(--ink); font-variant-numeric: tabular-nums; margin-top: 2px; }
+.kpi small { color: var(--muted); font-size: .78rem; }
+.cols { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+@media (max-width: 980px) { .cols { grid-template-columns: 1fr; } }
+table.t { width: 100%; border-collapse: collapse; font-size: .88rem; }
+table.t th { text-align: left; font-size: .72rem; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); border-bottom: 2px solid var(--line); padding: 7px 8px; white-space: nowrap; }
+table.t td { border-bottom: 1px solid var(--line-soft); padding: 7px 8px; vertical-align: top; }
+table.t tr.sum td { font-weight: 700; border-top: 2px solid var(--line); color: var(--ink); }
+table.t tr.click { cursor: pointer; } table.t tr.click:hover td { background: var(--soft); }
+.tscroll { overflow-x: auto; }
+.drop { border: 2px dashed var(--line); border-radius: var(--radius); padding: 26px; text-align: center; color: var(--muted); background: var(--card); transition: .15s; }
+.drop.over { border-color: var(--brand); background: var(--brand-soft); color: var(--ink); }
+/* single-series bar in a table cell: value label in text ink, bar is identity-free */
+.barcell { display: flex; align-items: center; gap: 8px; min-width: 160px; }
+.barcell .b { height: 10px; border-radius: 0 4px 4px 0; background: var(--bar); min-width: 2px; }
+.barcell .v { font-variant-numeric: tabular-nums; color: var(--ink); white-space: nowrap; font-size: .85rem; }
+.modal { position: fixed; inset: 0; z-index: 30; background: rgba(0,0,0,.5); display: none; align-items: flex-start; justify-content: center; overflow-y: auto; padding: 30px 12px; }
+.modal.on { display: flex; }
+.modal .in { background: var(--bg); width: 100%; max-width: 980px; border-radius: 14px; padding: 18px 20px; }
+.modal .hd { display: flex; gap: 10px; align-items: center; margin-bottom: 12px; }
+.modal .hd h2 { flex: 1; margin: 0; }
+.rcpt { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
+.rcpt figure { margin: 0; background: var(--card); border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+.rcpt img { width: 100%; height: 150px; object-fit: cover; display: block; cursor: zoom-in; background: var(--soft); }
+.rcpt figcaption { padding: 6px 8px; font-size: .8rem; }
+.lightbox { position: fixed; inset: 0; background: rgba(0,0,0,.85); z-index: 40; display: none; align-items: center; justify-content: center; cursor: zoom-out; }
+.lightbox.on { display: flex; } .lightbox img { max-width: 94vw; max-height: 94vh; }
+.report { background: #fff; color: #1a1a1a; border-radius: var(--radius); padding: 34px 40px; border: 1px solid var(--line); }
+.report h1 { color: #111; font-size: 1.6rem; margin-bottom: 2px; } .report h2 { color: #1f4f7a; font-size: 1.15rem; margin-top: 1.4em; border-bottom: 2px solid #1f4f7a; padding-bottom: 3px; }
+.report h3 { color: #111; } .report .muted, .report .small { color: #5a636c; }
+.report table.t th { color: #5a636c; border-color: #ccd; } .report table.t td { border-color: #e3e6ea; }
+.report .kpi { background: #f6f8fa; border-color: #dde2e7; } .report .kpi b { color: #111; } .report .kpi span, .report .kpi small { color: #5a636c; }
+.report .flag { background: #f3f4f6; }
+.report .barcell .b { background: #2f6fa6; } .report .barcell .v { color: #111; }
+.callout { border-left: 4px solid var(--accent); background: var(--soft); padding: 10px 14px; border-radius: 0 8px 8px 0; margin: 10px 0; }
+.report .callout { background: #fbf4ec; }
+.setup-list { display: grid; grid-template-columns: 1fr; gap: 6px; }
+.setup-list .r { display: grid; gap: 6px; align-items: center; }
+.office .foot { max-width: 1400px; margin: 0 auto; padding: 0 18px 30px; color: var(--muted); font-size: .8rem; }
+
+/* ============ PRINT ============ */
+@media print {
+  @page { margin: 14mm; }
+  body { background: #fff !important; color: #111; font-size: 11pt; padding: 0 !important; }
+  .no-print, .hdr, .nav, .top, .tabs, .toolbar, #toast, .foot { display: none !important; }
+  .print-only { display: block; }
+  .office main { padding: 0; max-width: none; }
+  .panel { display: none !important; } .panel.printing { display: block !important; }
+  .report { border: 0; padding: 0; }
+  .card, .kpi { break-inside: avoid; border-color: #ccc; }
+  table.t { font-size: 9pt; } table.t tr { break-inside: avoid; }
+  .report h2 { break-after: avoid; }
+  .pagebreak { break-before: page; }
+  a { color: inherit; text-decoration: none; }
+}
+
+</style>
+</head>
+<body class="office">
+
+<header class="hdr">
+  <div class="hdr-in">
+    <div class="logo">Tally Office<span id="coName">My Company</span></div>
+    <nav class="tabs" role="tablist" aria-label="Sections">
+      <button class="tab" role="tab" aria-selected="true" data-panel="inbox">Inbox</button>
+      <button class="tab" role="tab" aria-selected="false" data-panel="overview">Overview</button>
+      <button class="tab" role="tab" aria-selected="false" data-panel="time">Timesheets</button>
+      <button class="tab" role="tab" aria-selected="false" data-panel="expenses">Expenses</button>
+      <button class="tab" role="tab" aria-selected="false" data-panel="jobs">Jobs</button>
+      <button class="tab" role="tab" aria-selected="false" data-panel="reports">Reports</button>
+      <button class="tab" role="tab" aria-selected="false" data-panel="setup">Setup</button>
+      <button class="tab" role="tab" aria-selected="false" data-panel="backup">Backup</button>
+    </nav>
+  </div>
+</header>
+
+<main>
+  <div class="toolbar no-print hide" id="rangeBar">
+    <label class="fld"><span>Period</span>
+      <select id="preset">
+        <option value="thisWeek">This week</option>
+        <option value="lastWeek">Last week</option>
+        <option value="payPeriod">Current pay period</option>
+        <option value="lastPayPeriod">Last pay period</option>
+        <option value="thisMonth">This month</option>
+        <option value="lastMonth">Last month</option>
+        <option value="ytd">Year to date</option>
+        <option value="all">Everything</option>
+        <option value="custom">Custom dates</option>
+      </select></label>
+    <label class="fld"><span>From</span><input type="date" id="from"></label>
+    <label class="fld"><span>To</span><input type="date" id="to"></label>
+    <label class="fld"><span>Employee</span><select id="empFilter"><option value="">Everyone</option></select></label>
+    <label class="fld"><span>Include</span><select id="statusFilter"><option value="all">All reports</option><option value="approved">Approved only</option></select></label>
+    <div class="grow"></div>
+    <span class="small" id="rangeNote"></span>
+  </div>
+
+  <section class="panel on" id="panel-inbox"></section>
+  <section class="panel" id="panel-overview"></section>
+  <section class="panel" id="panel-time"></section>
+  <section class="panel" id="panel-expenses"></section>
+  <section class="panel" id="panel-jobs"></section>
+  <section class="panel" id="panel-reports"></section>
+  <section class="panel" id="panel-setup"></section>
+  <section class="panel" id="panel-backup"></section>
+</main>
+
+<footer class="foot no-print">Tally Office keeps everything in this browser on this computer. Nothing is uploaded. Export a backup from the Backup tab every week.</footer>
+
+<div class="modal" id="modal" role="dialog" aria-modal="true"><div class="in" id="modalIn"></div></div>
+<div class="lightbox" id="lightbox"><img alt="Receipt"></div>
+
+<script>window.TALLY_SINGLE = true;</script>
+<script>
+/* Tally: shared by the phone app (crew.html) and the office app (office.html).
+   The data formats, the default company setup, the hour and tax maths, the
+   image shrinker and a tiny IndexedDB store. No network calls anywhere. */
+window.T = window.T || {};
+
+T.FORMAT = 1;            // bump if the day-report format changes
+T.uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+T.esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+T.$ = (sel, root) => (root || document).querySelector(sel);
+T.$$ = (sel, root) => Array.from((root || document).querySelectorAll(sel));
+T.num = v => { const n = parseFloat(String(v == null ? '' : v).replace(/[^0-9.\-]/g, '')); return isFinite(n) ? n : 0; };
+T.round2 = n => Math.round((n + Number.EPSILON) * 100) / 100;
+T.money = n => (n < 0 ? '-$' : '$') + Math.abs(T.round2(n || 0)).toLocaleString('en-CA', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+T.hrs = mins => (Math.round((mins || 0) / 6) / 10).toFixed(1);            // minutes -> "7.5"
+T.pad = n => String(n).padStart(2, '0');
+T.today = () => { const d = new Date(); return d.getFullYear() + '-' + T.pad(d.getMonth() + 1) + '-' + T.pad(d.getDate()); };
+T.nowHM = () => { const d = new Date(); return T.pad(d.getHours()) + ':' + T.pad(d.getMinutes()); };
+T.toMin = hm => { if (!hm || !/^\d{1,2}:\d{2}/.test(hm)) return null; const [h, m] = hm.split(':').map(Number); return h * 60 + m; };
+T.span = (a, b) => { const x = T.toMin(a), y = T.toMin(b); if (x == null || y == null) return 0; return y >= x ? y - x : y + 1440 - x; };
+T.dateObj = ymd => { const [y, m, d] = ymd.split('-').map(Number); return new Date(y, m - 1, d); };
+T.ymd = d => d.getFullYear() + '-' + T.pad(d.getMonth() + 1) + '-' + T.pad(d.getDate());
+T.addDays = (ymd, n) => { const d = T.dateObj(ymd); d.setDate(d.getDate() + n); return T.ymd(d); };
+T.niceDate = ymd => ymd ? T.dateObj(ymd).toLocaleDateString('en-CA', { weekday: 'short', month: 'short', day: 'numeric' }) : '';
+T.weekStart = (ymd, startDow) => { const d = T.dateObj(ymd); const diff = (d.getDay() - (startDow || 0) + 7) % 7; d.setDate(d.getDate() - diff); return T.ymd(d); };
+
+/* ---------- default company setup (any business can change all of it) ---------- */
+T.DEFAULT_SETUP = () => ({
+  kind: 'tally-setup', v: T.FORMAT,
+  company: {
+    id: 'co-' + T.uid(), name: 'My Company', managerName: '', managerEmail: '', managerPhone: '',
+    taxLabel: 'GST', taxRate: 5, currency: 'CAD',
+    mileageRate: 0.72, otDaily: 8, otWeekly: 44, weekStart: 0, payPeriodDays: 14, payPeriodAnchor: '2026-01-04',
+    burdenPct: 15, crewUrl: ''
+  },
+  employees: [],           // {id, name, role, active}      (pay rates live only in the office app)
+  vehicles: ['Truck 1', 'Truck 2', 'Personal vehicle'],
+  jobTypes: ['Service call', 'Installation', 'Maintenance', 'Estimate / quote', 'Warranty / callback', 'Shop / admin'],
+  categories: ['Fuel', 'Parts & materials', 'Supplies', 'Tools & equipment', 'Meals (travel)', 'Parking & tolls', 'Vehicle repair', 'Disposal fees', 'Other'],
+  paidWith: ['Company card', 'Company account (charge)', 'My own money (reimburse me)', 'Petty cash'],
+  payMethods: ['Not collected (invoice later)', 'Card', 'Cash', 'Cheque', 'E-transfer', 'Financing'],
+  parts: []                // {sku, name, unit, cost, price}
+});
+
+/* ---------- maths on one day report ---------- */
+T.dayMinutes = day => {
+  const s = day.shift || {};
+  const gross = (s.clockIn && s.clockOut) ? T.span(s.clockIn, s.clockOut) : 0;
+  const unpaid = (s.breaks || []).filter(b => !b.paid).reduce((a, b) => a + T.span(b.start, b.end), 0);
+  return Math.max(0, gross - unpaid);
+};
+T.breakMinutes = day => ((day.shift || {}).breaks || []).reduce((a, b) => a + T.span(b.start, b.end), 0);
+T.km = day => { const v = day.vehicle || {}; const k = T.num(v.odoEnd) - T.num(v.odoStart); return v.odoEnd && v.odoStart && k > 0 ? k : 0; };
+T.jobMinutes = j => T.span(j.arrive, j.leave);
+T.partsCost = (j, catalog) => (j.parts || []).reduce((a, p) => {
+  const c = p.unitCost != null && p.unitCost !== '' ? T.num(p.unitCost) : ((catalog || []).find(x => x.sku && x.sku === p.sku || x.name === p.name) || {}).cost || 0;
+  return a + c * T.num(p.qty || 1);
+}, 0);
+T.taxFromTotal = (total, rate) => T.round2(total * rate / (100 + rate));
+T.dayTotals = day => {
+  const r = day.receipts || [];
+  return {
+    minutes: T.dayMinutes(day), breakMinutes: T.breakMinutes(day), km: T.km(day),
+    jobs: (day.jobs || []).length,
+    receipts: T.round2(r.reduce((a, x) => a + T.num(x.total), 0)),
+    tax: T.round2(r.reduce((a, x) => a + T.num(x.tax), 0)),
+    reimburse: T.round2(r.filter(x => /own money|reimburse/i.test(x.paidWith || '')).reduce((a, x) => a + T.num(x.total), 0)),
+    collected: T.round2((day.jobs || []).reduce((a, j) => a + T.num((j.collected || {}).amount), 0)),
+    parts: (day.jobs || []).reduce((a, j) => a + (j.parts || []).reduce((b, p) => b + T.num(p.qty || 1), 0), 0)
+  };
+};
+
+/* Things that are missing or odd. Used on the phone before sending and in the office inbox. */
+T.checkDay = (day, opts) => {
+  const out = [], s = day.shift || {}, o = opts || {};
+  if (!s.clockIn) out.push({ lvl: 'bad', msg: 'No start time' });
+  if (!s.clockOut) out.push({ lvl: 'bad', msg: 'No finish time' });
+  const m = T.dayMinutes(day);
+  if (m > 12 * 60) out.push({ lvl: 'warn', msg: 'Shift over 12 hours (' + T.hrs(m) + ' h)' });
+  if (m > 5 * 60 && T.breakMinutes(day) === 0) out.push({ lvl: 'warn', msg: 'No break recorded on a shift over 5 hours' });
+  (day.jobs || []).forEach((j, i) => {
+    const n = 'Job ' + (i + 1) + (j.customer ? ' (' + j.customer + ')' : '');
+    if (!j.arrive || !j.leave) out.push({ lvl: 'warn', msg: n + ': arrive or leave time missing' });
+    if (!j.address) out.push({ lvl: 'warn', msg: n + ': no address' });
+    if (j.status === 'Callback needed') out.push({ lvl: 'info', msg: n + ': callback needed' });
+  });
+  (day.receipts || []).forEach(r => {
+    if (!r.photo) out.push({ lvl: 'warn', msg: 'Receipt ' + (r.vendor || '') + ' ' + T.money(T.num(r.total)) + ': no photo' });
+    if (!T.num(r.total)) out.push({ lvl: 'bad', msg: 'Receipt ' + (r.vendor || '') + ': no amount' });
+  });
+  const v = day.vehicle || {};
+  if (v.unit && !/personal/i.test(v.unit) && (!v.odoStart || !v.odoEnd)) out.push({ lvl: 'warn', msg: 'Odometer start or end missing' });
+  if (T.num(v.odoEnd) && T.num(v.odoStart) && T.num(v.odoEnd) < T.num(v.odoStart)) out.push({ lvl: 'bad', msg: 'Odometer end is lower than start' });
+  const e = day.endOfDay || {};
+  if (e.safety && e.safety.trim()) out.push({ lvl: 'bad', msg: 'Safety incident reported' });
+  if (e.equipment && e.equipment.trim()) out.push({ lvl: 'info', msg: 'Equipment or vehicle issue reported' });
+  if (o.forSend && !e.signed) out.push({ lvl: 'bad', msg: 'Not signed' });
+  return out;
+};
+
+/* ---------- photos: shrink before storing so a day's report stays small ---------- */
+T.shrinkImage = (file, maxSide, quality) => new Promise((resolve, reject) => {
+  const fr = new FileReader();
+  fr.onerror = reject;
+  fr.onload = () => {
+    const img = new Image();
+    img.onerror = reject;
+    img.onload = () => {
+      const k = Math.min(1, (maxSide || 1400) / Math.max(img.width, img.height));
+      const c = document.createElement('canvas');
+      c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+      c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+      resolve(c.toDataURL('image/jpeg', quality || 0.62));
+    };
+    img.src = fr.result;
+  };
+  fr.readAsDataURL(file);
+});
+
+/* ---------- files ---------- */
+T.download = (name, text, type) => {
+  const blob = text instanceof Blob ? text : new Blob([text], { type: type || 'application/json' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob); a.download = name;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+};
+T.csv = rows => rows.map(r => r.map(v => {
+  const s = String(v == null ? '' : v);
+  return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+}).join(',')).join('\r\n');
+T.readFile = file => new Promise((res, rej) => { const fr = new FileReader(); fr.onload = () => res(fr.result); fr.onerror = rej; fr.readAsText(file); });
+T.slug = s => String(s || '').trim().replace(/[^A-Za-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'x';
+
+/* Setup travels to phones as a file or as a link: crew.html#setup=<base64>. */
+T.encodeSetup = setup => {
+  const lean = Object.assign({}, setup, { employees: (setup.employees || []).filter(e => e.active !== false).map(e => ({ id: e.id, name: e.name, role: e.role || '' })) });
+  return btoa(unescape(encodeURIComponent(JSON.stringify(lean))));
+};
+T.decodeSetup = b64 => JSON.parse(decodeURIComponent(escape(atob(b64))));
+
+/* ---------- tiny IndexedDB key/value store (localStorage is too small for photos) ---------- */
+T.db = (name, stores) => {
+  let p;
+  const open = () => p || (p = new Promise((res, rej) => {
+    const r = indexedDB.open(name, 1);
+    r.onupgradeneeded = () => stores.forEach(s => { if (!r.result.objectStoreNames.contains(s)) r.result.createObjectStore(s); });
+    r.onsuccess = () => res(r.result);
+    r.onerror = () => rej(r.error);
+  }));
+  const tx = (store, mode, fn) => open().then(db => new Promise((res, rej) => {
+    const t = db.transaction(store, mode), s = t.objectStore(store);
+    const out = fn(s);
+    t.oncomplete = () => res(out && 'result' in out ? out.result : undefined);
+    t.onerror = () => rej(t.error);
+  }));
+  return {
+    get: (s, k) => tx(s, 'readonly', st => st.get(k)),
+    put: (s, k, v) => tx(s, 'readwrite', st => st.put(v, k)),
+    del: (s, k) => tx(s, 'readwrite', st => st.delete(k)),
+    all: s => tx(s, 'readonly', st => st.getAll()),
+    keys: s => tx(s, 'readonly', st => st.getAllKeys()),
+    clear: s => tx(s, 'readwrite', st => st.clear())
+  };
+};
+
+T.toast = msg => {
+  let t = T.$('#toast');
+  if (!t) { t = document.createElement('div'); t.id = 'toast'; t.setAttribute('role', 'status'); document.body.appendChild(t); }
+  t.textContent = msg; t.classList.add('on');
+  clearTimeout(T._tt); T._tt = setTimeout(() => t.classList.remove('on'), 2600);
+};
+
+</script>
+<script>
+/* Sample company and three weeks of made-up crew reports, so the office app
+   can be shown before anyone has used the phone app. Seeded, so the same
+   numbers come out every time for the same end date. Everything here is fake. */
+window.T = window.T || {};
+
+T.demoSetup = () => {
+  const s = T.DEFAULT_SETUP();
+  s.company = Object.assign(s.company, {
+    id: 'co-demo', name: 'Sample Furnace & Duct Co. (demo)', managerName: 'Office Manager', managerEmail: 'office@example.com',
+    burdenPct: 15
+  });
+  s.employees = [
+    { id: 'e-dan', name: 'Dan Kowalski', role: 'Lead tech', payRate: 34, active: true },
+    { id: 'e-maria', name: 'Maria Santos', role: 'Tech', payRate: 29, active: true },
+    { id: 'e-jordan', name: 'Jordan Lee', role: 'Tech', payRate: 27, active: true },
+    { id: 'e-tyler', name: 'Tyler Brandt', role: 'Apprentice', payRate: 21, active: true }
+  ];
+  s.vehicles = ['Truck 1 (Ford Transit)', 'Truck 2 (Ford Transit)', 'Truck 3 (Ram ProMaster)', 'Personal vehicle'];
+  s.jobTypes = ['Furnace & duct cleaning', 'Dryer vent cleaning', 'Furnace tune-up', 'Commercial duct cleaning', 'Estimate / quote', 'Warranty / callback', 'Shop / admin'];
+  s.parts = [
+    { sku: 'FLT-16251', name: 'Furnace filter 16x25x1', unit: 'ea', cost: 7.80, price: 24 },
+    { sku: 'FLT-20251', name: 'Furnace filter 20x25x1', unit: 'ea', cost: 8.40, price: 26 },
+    { sku: 'FLT-MERV13', name: 'MERV 13 pleated filter', unit: 'ea', cost: 18.50, price: 49 },
+    { sku: 'TAPE-FOIL', name: 'Foil tape (roll)', unit: 'roll', cost: 11.20, price: 0 },
+    { sku: 'DV-HOOD', name: 'Dryer vent hood (louvered)', unit: 'ea', cost: 16.00, price: 59 },
+    { sku: 'DV-4FLEX', name: 'Dryer duct 4in semi-rigid 8ft', unit: 'ea', cost: 12.75, price: 45 },
+    { sku: 'SAN-1L', name: 'Duct sanitizer (1 L)', unit: 'L', cost: 21.00, price: 89 },
+    { sku: 'HUM-PAD', name: 'Humidifier pad', unit: 'ea', cost: 9.90, price: 35 },
+    { sku: 'IGN-HSI', name: 'Hot surface igniter', unit: 'ea', cost: 38.00, price: 145 }
+  ];
+  return s;
+};
+
+T.demoDays = (setup, endYmd) => {
+  let seed = 0; for (const ch of endYmd) seed = (seed * 31 + ch.charCodeAt(0)) >>> 0;
+  const rnd = () => { seed |= 0; seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
+  const pick = a => a[Math.floor(rnd() * a.length)];
+  const between = (a, b) => a + Math.floor(rnd() * (b - a + 1));
+  const hm = m => T.pad(Math.floor(m / 60) % 24) + ':' + T.pad(m % 60);
+  const streets = ['Saddlecrest Way NE', 'Cityscape Dr NE', 'Redstone Pk NE', 'Skyview Ranch Rd NE', 'Taradale Dr NE', 'Coventry Hills Way NE', 'Panorama Hills Blvd NW', 'Cranston Ave SE', 'Mahogany Blvd SE', 'Auburn Bay Dr SE', 'Copperfield Gate SE', 'Cornerstone Ave NE', 'McKenzie Towne Dr SE', 'New Brighton Way SE', 'Seton Blvd SE'];
+  const names = ['R. Patel', 'Linda M.', 'G. Okafor', 'S. Nguyen', 'B. Fraser', 'K. Dhillon', 'M. Tremblay', 'A. Haddad', 'J. Robertson', 'P. Castillo', 'D. Wong', 'E. Kaur', 'T. Mbeki', 'C. Lavoie', 'H. Yusuf', 'N. Bergstrom'];
+  const commercial = ['Northgate Dental', 'Sunridge Yoga Studio', 'Bow Valley Daycare', 'Prairie Auto Body', 'Eastside Church'];
+  const fuelStations = ['Shell Country Hills', 'Petro-Canada Metis Trail', 'Co-op Gas Bar Saddletowne', 'Esso 36 St NE', 'Costco Gas NE'];
+  const supply = ['Home Depot', 'Lowe\'s', 'Emco HVAC Supply', 'Wolseley Mechanical', 'Canadian Tire'];
+  const leads = ['Furnace 20+ yrs old, wants a replacement quote', 'Asked about a humidifier', 'Interested in a yearly maintenance plan', 'Neighbour wants duct cleaning too', 'Asked about AC install for spring', 'Wants air purifier pricing'];
+  const job = setup.jobTypes, pay = setup.payMethods;
+  const parts = setup.parts;
+  const ownMoney = setup.paidWith.find(x => /own money/i.test(x)) || setup.paidWith[0];
+  let wo = 2100;
+  const out = [];
+  const crew = setup.employees.filter(e => e.id !== 'e-tyler');
+  for (let k = 21; k >= 1; k--) {
+    const date = T.addDays(endYmd, -k), dow = T.dateObj(date).getDay();
+    if (dow === 0) continue;
+    const working = dow === 6 ? [pick(crew)] : setup.employees;
+    working.forEach((emp, ei) => {
+      if (dow !== 6 && rnd() < 0.06) return;               // the odd day off
+      const start = between(7 * 60 + 15, 8 * 60);
+      let t = start + between(20, 40);
+      const jobs = [], receipts = [];
+      const nJobs = emp.id === 'e-tyler' ? between(3, 4) : dow === 6 ? between(2, 3) : between(3, 5);
+      for (let n = 0; n < nJobs; n++) {
+        const comm = rnd() < 0.05;
+        const type = comm ? job[3] : rnd() < 0.08 ? job[4] : rnd() < 0.06 ? job[5] : rnd() < 0.25 ? job[1] : rnd() < 0.15 ? job[2] : job[0];
+        const dur = type === job[0] ? between(95, 150) : type === job[1] ? between(45, 75) : type === job[3] ? between(150, 240) : type === job[4] ? between(30, 50) : between(50, 90);
+        const used = [];
+        if (type === job[0] || type === job[2]) used.push({ name: rnd() < 0.7 ? parts[0].name : parts[1].name, qty: 1 });
+        if (type === job[0] && rnd() < 0.3) used.push({ name: parts[6].name, qty: 1 });
+        if (type === job[1]) { used.push({ name: parts[3].name, qty: 1 }); if (rnd() < 0.35) used.push({ name: parts[4].name, qty: 1 }); if (rnd() < 0.3) used.push({ name: parts[5].name, qty: 1 }); }
+        if (type === job[2] && rnd() < 0.15) used.push({ name: parts[8].name, qty: 1 });
+        if (rnd() < 0.08) used.push({ name: parts[7].name, qty: 1 });
+        used.forEach(u => { const c = parts.find(p => p.name === u.name); u.sku = c.sku; u.unitCost = c.cost; });
+        const base = type === job[0] ? pick([329, 349, 389, 419]) : type === job[1] ? pick([129, 149, 169]) : type === job[2] ? pick([149, 169]) : type === job[3] ? pick([950, 1400, 1850]) : 0;
+        const status = type === job[4] ? 'Quote given' : rnd() < 0.03 ? 'Callback needed' : rnd() < 0.03 ? 'Parts on order' : 'Completed';
+        const method = base === 0 ? pay[0] : comm ? pay[0] : pick([pay[1], pay[1], pay[1], pay[1], pay[4], pay[4], pay[4], pay[2], pay[3], pay[0]]);
+        jobs.push({
+          id: T.uid(), customer: comm ? pick(commercial) : pick(names), address: between(10, 399) + ' ' + pick(streets), phone: '',
+          invoiceNo: 'W-' + (wo++), type, arrive: hm(t), leave: hm(t + dur), workDone: '', parts: used, status,
+          charge: base || '', collected: { amount: method === pay[0] ? '' : base, method },
+          lead: rnd() < 0.16 ? pick(leads) : '', reviewAsked: rnd() < 0.72, photos: []
+        });
+        t += dur + between(15, 40);
+        if (n === 1) t += 30;                                     // lunch
+      }
+      const end = t + between(5, 25);
+      const unit = setup.vehicles[(setup.employees.indexOf(emp)) % 3];
+      const odo = 140000 + setup.employees.indexOf(emp) * 23000 + (21 - k) * 95;
+      const km = between(55, 140);
+      if (rnd() < 0.55) {
+        const total = T.round2(between(6000, 11500) / 100), litres = T.round2(total / 1.49);
+        receipts.push({ id: T.uid(), time: hm(start + 10), vendor: pick(fuelStations), category: 'Fuel', total, tax: T.taxFromTotal(total, 5), litres, paidWith: setup.paidWith[0], jobId: '', note: '', photo: rnd() < 0.92 ? 'demo' : '' });
+      }
+      if (rnd() < 0.3) {
+        const total = T.round2(between(1200, 9500) / 100);
+        receipts.push({ id: T.uid(), time: hm(start + 200), vendor: pick(supply), category: rnd() < 0.6 ? 'Parts & materials' : 'Supplies', total, tax: T.taxFromTotal(total, 5), paidWith: rnd() < 0.4 ? ownMoney : setup.paidWith[0], jobId: rnd() < 0.5 && jobs[1] ? jobs[1].id : '', note: '', photo: rnd() < 0.85 ? 'demo' : '' });
+      }
+      if (rnd() < 0.08) {
+        const total = T.round2(between(1400, 2600) / 100);
+        receipts.push({ id: T.uid(), time: '12:30', vendor: pick(['Tim Hortons', 'Subway', 'A&W']), category: 'Meals (travel)', total, tax: T.taxFromTotal(total, 5), paidWith: ownMoney, jobId: '', note: 'Long commercial day', photo: 'demo' });
+      }
+      if (rnd() < 0.05) {
+        const total = T.round2(between(800, 2500) / 100);
+        receipts.push({ id: T.uid(), time: '15:00', vendor: 'City of Calgary Landfill', category: 'Disposal fees', total, tax: 0, paidWith: setup.paidWith[0], jobId: '', note: '', photo: 'demo' });
+      }
+      const day = {
+        kind: 'tally-day', v: T.FORMAT, id: T.uid(), date,
+        company: { id: setup.company.id, name: setup.company.name },
+        employee: { id: emp.id, name: emp.name },
+        shift: { clockIn: hm(start), clockOut: hm(end), breaks: [{ start: '12:00', end: '12:30', paid: false }] },
+        vehicle: { unit, odoStart: String(odo), odoEnd: String(odo + km), preTrip: rnd() < 0.9, preTripIssues: '' },
+        jobs, receipts,
+        endOfDay: { safety: '', equipment: '', lowStock: '', notes: '', tomorrow: '', signed: emp.name },
+        submittedAt: new Date(T.dateObj(date).getTime() + (end / 60 + rnd()) * 3600000).toISOString()
+      };
+      if (k === 9 && ei === 1) day.endOfDay.safety = 'Cut hand on sheet-metal duct edge. First aid kit used, no clinic visit. Wearing gloves now.';
+      if (rnd() < 0.06) day.endOfDay.equipment = pick(['Truck check-engine light came on', 'Rotary brush head cracked', 'Vacuum hose split near the cuff', 'Inverter tripping']);
+      if (rnd() < 0.12) day.endOfDay.lowStock = pick(['Filters 16x25x1', 'Foil tape', 'Dryer vent hoods', 'Sanitizer']);
+      if (k <= 2 && ei === 2) day.shift.breaks = [];
+      if (k === 4 && ei === 0) day.vehicle.odoEnd = '';
+      out.push(day);
+    });
+  }
+  return out;
+};
+
+/* A fake receipt picture so the demo's receipt viewer has something to show. */
+T.demoReceiptImage = (r, date) => {
+  const c = document.createElement('canvas'); c.width = 260; c.height = 380;
+  const g = c.getContext('2d');
+  g.fillStyle = '#fbfaf6'; g.fillRect(0, 0, 260, 380);
+  g.fillStyle = '#222'; g.font = 'bold 17px monospace'; g.textAlign = 'center';
+  g.fillText(r.vendor.slice(0, 22), 130, 40);
+  g.font = '12px monospace'; g.fillText(date + '  ' + (r.time || ''), 130, 62);
+  g.textAlign = 'left'; g.font = '13px monospace';
+  const sub = r.total - r.tax;
+  const lines = r.category === 'Fuel' ? [['REGULAR ' + (r.litres || '') + ' L', sub]] : [[r.category.toUpperCase().slice(0, 18), sub]];
+  let y = 110; lines.forEach(([a, b]) => { g.fillText(a, 18, y); g.textAlign = 'right'; g.fillText(b.toFixed(2), 242, y); g.textAlign = 'left'; y += 22; });
+  g.fillText('GST 5%', 18, y + 10); g.textAlign = 'right'; g.fillText(r.tax.toFixed(2), 242, y + 10);
+  g.font = 'bold 15px monospace'; g.textAlign = 'left'; g.fillText('TOTAL', 18, y + 44); g.textAlign = 'right'; g.fillText('$' + r.total.toFixed(2), 242, y + 44);
+  g.font = '11px monospace'; g.textAlign = 'center'; g.fillStyle = '#777'; g.fillText('SAMPLE RECEIPT - DEMO DATA', 130, 350);
+  g.strokeStyle = '#bbb'; g.setLineDash([4, 3]); g.beginPath(); g.moveTo(14, 84); g.lineTo(246, 84); g.stroke();
+  return c.toDataURL('image/jpeg', 0.7);
+};
+
+</script>
+<script>
+/* Tally Office - the PC app. Takes in the day-report files the crew send from
+   their phones, then works out timesheets with overtime, the expense ledger,
+   job costing, and three reports: accountant, general manager and owner.
+   Data lives in this browser: setup in localStorage, reports in IndexedDB. */
+(function () {
+  const db = T.db('tally-office', ['days', 'kv']);
+  const LS = 'tally-office-setup';
+  const $ = T.$, $$ = T.$$, esc = T.esc, money = T.money;
+  const O = { setup: null, days: [], tab: 'inbox', from: '', to: '', preset: 'lastWeek', emp: '', status: 'all', report: 'owner', expCat: '', jobSort: 'date' };
+
+  /* ---------------- setup & storage ---------------- */
+  const loadSetup = () => {
+    try { const s = JSON.parse(localStorage.getItem(LS)); if (s && s.kind === 'tally-setup') return mergeSetup(s); } catch (_) {}
+    return T.DEFAULT_SETUP();
+  };
+  const mergeSetup = s => { const d = T.DEFAULT_SETUP(); return Object.assign(d, s, { company: Object.assign(d.company, s.company) }); };
+  const saveSetup = () => { localStorage.setItem(LS, JSON.stringify(O.setup)); $('#coName').textContent = O.setup.company.name; };
+  const empKey = r => r.employee.id || 'n:' + T.slug(r.employee.name).toLowerCase();
+  const recKey = r => empKey(r) + '|' + r.date;
+  const empFor = r => O.setup.employees.find(e => (r.employee.id && e.id === r.employee.id) || e.name.trim().toLowerCase() === (r.employee.name || '').trim().toLowerCase());
+  const rateFor = r => T.num((empFor(r) || {}).payRate);
+  const burden = () => 1 + T.num(O.setup.company.burdenPct) / 100;
+  const tax = () => O.setup.company.taxLabel || 'Tax';
+
+  async function init() {
+    O.setup = loadSetup();
+    O.days = await db.all('days');
+    $('#coName').textContent = O.setup.company.name;
+    $$('.tab').forEach(b => b.addEventListener('click', () => go(b.dataset.panel)));
+    $('#preset').addEventListener('change', e => { O.preset = e.target.value; applyPreset(); render(); });
+    ['from', 'to'].forEach(id => $('#' + id).addEventListener('change', e => { O[id] = e.target.value; O.preset = 'custom'; $('#preset').value = 'custom'; render(); }));
+    $('#empFilter').addEventListener('change', e => { O.emp = e.target.value; render(); });
+    $('#statusFilter').addEventListener('change', e => { O.status = e.target.value; render(); });
+    $('#modal').addEventListener('click', e => { if (e.target.id === 'modal') closeModal(); });
+    $('#lightbox').addEventListener('click', () => $('#lightbox').classList.remove('on'));
+    document.addEventListener('keydown', e => { if (e.key === 'Escape') { closeModal(); $('#lightbox').classList.remove('on'); } });
+    document.addEventListener('click', onClick);
+    document.addEventListener('change', onChange);
+    window.addEventListener('afterprint', () => $$('.panel').forEach(p => p.classList.remove('printing')));
+    applyPreset();
+    render();
+  }
+
+  function go(tab) {
+    O.tab = tab;
+    $$('.tab').forEach(b => b.setAttribute('aria-selected', b.dataset.panel === tab));
+    $$('.panel').forEach(p => p.classList.toggle('on', p.id === 'panel-' + tab));
+    render();
+  }
+
+  /* ---------------- date range ---------------- */
+  function applyPreset() {
+    const today = T.today(), c = O.setup.company, ws = T.weekStart(today, c.weekStart);
+    const span = Math.max(1, T.num(c.payPeriodDays) || 14);
+    const anchor = c.payPeriodAnchor || '2026-01-04';
+    const diff = Math.floor((T.dateObj(today) - T.dateObj(anchor)) / 864e5);
+    const ppStart = T.addDays(anchor, Math.floor(diff / span) * span);
+    const d = T.dateObj(today);
+    const all = O.days.map(x => x.report.date).sort();
+    const p = {
+      thisWeek: [ws, T.addDays(ws, 6)],
+      lastWeek: [T.addDays(ws, -7), T.addDays(ws, -1)],
+      payPeriod: [ppStart, T.addDays(ppStart, span - 1)],
+      lastPayPeriod: [T.addDays(ppStart, -span), T.addDays(ppStart, -1)],
+      thisMonth: [T.ymd(new Date(d.getFullYear(), d.getMonth(), 1)), T.ymd(new Date(d.getFullYear(), d.getMonth() + 1, 0))],
+      lastMonth: [T.ymd(new Date(d.getFullYear(), d.getMonth() - 1, 1)), T.ymd(new Date(d.getFullYear(), d.getMonth(), 0))],
+      ytd: [d.getFullYear() + '-01-01', today],
+      all: [all[0] || today, all[all.length - 1] || today]
+    }[O.preset];
+    if (p) { O.from = p[0]; O.to = p[1]; }
+    $('#from').value = O.from; $('#to').value = O.to; $('#preset').value = O.preset;
+  }
+  const inRange = () => O.days.filter(x => x.report.date >= O.from && x.report.date <= O.to
+    && (!O.emp || empKey(x.report) === O.emp) && (O.status === 'all' || x.status === 'approved'))
+    .sort((a, b) => a.report.date.localeCompare(b.report.date) || a.report.employee.name.localeCompare(b.report.employee.name));
+  const rangeLabel = () => T.niceDate(O.from) + ' to ' + T.niceDate(O.to) + ', ' + O.from.slice(0, 4);
+
+  /* ---------------- the numbers ---------------- */
+  // Hours per employee with overtime. Overtime is worked out per week over every
+  // stored day in that week (so a range that cuts a week still gets it right):
+  // the greater of (hours over the daily limit, summed) and (hours over the weekly limit).
+  function timesheets(recs) {
+    const c = O.setup.company, dLim = T.num(c.otDaily) * 60, wLim = T.num(c.otWeekly) * 60;
+    const byEmp = {};
+    recs.forEach(x => { const k = empKey(x.report); (byEmp[k] = byEmp[k] || { key: k, name: x.report.employee.name, rate: rateFor(x.report), recs: [] }).recs.push(x); });
+    Object.values(byEmp).forEach(E => {
+      const weeks = {};
+      E.recs.forEach(x => { const w = T.weekStart(x.report.date, c.weekStart); (weeks[w] = weeks[w] || []).push(x); });
+      E.weeks = Object.keys(weeks).sort().map(w => {
+        const wholeWeek = O.days.filter(y => empKey(y.report) === E.key && T.weekStart(y.report.date, c.weekStart) === w);
+        const tot = wholeWeek.reduce((a, y) => a + T.dayMinutes(y.report), 0);
+        const dailyOT = dLim ? wholeWeek.reduce((a, y) => a + Math.max(0, T.dayMinutes(y.report) - dLim), 0) : 0;
+        const weeklyOT = wLim ? Math.max(0, tot - wLim) : 0;
+        const otWeek = Math.max(dailyOT, weeklyOT);
+        const inRangeMin = weeks[w].reduce((a, y) => a + T.dayMinutes(y.report), 0);
+        const ot = tot ? Math.round(otWeek * inRangeMin / tot) : 0;          // share of the week's OT that falls in range
+        return { week: w, days: weeks[w], minutes: inRangeMin, ot, reg: inRangeMin - ot, partial: wholeWeek.length !== weeks[w].length };
+      });
+      E.minutes = E.weeks.reduce((a, w) => a + w.minutes, 0);
+      E.ot = E.weeks.reduce((a, w) => a + w.ot, 0);
+      E.reg = E.minutes - E.ot;
+      E.gross = T.round2(E.reg / 60 * E.rate + E.ot / 60 * E.rate * 1.5);
+      E.cost = T.round2(E.gross * burden());
+      E.km = E.recs.reduce((a, x) => a + T.km(x.report), 0);
+      E.personalKm = E.recs.filter(x => /personal/i.test(x.report.vehicle.unit || '')).reduce((a, x) => a + T.km(x.report), 0);
+      E.mileage = T.round2(E.personalKm * T.num(c.mileageRate));
+      E.reimburse = T.round2(E.recs.reduce((a, x) => a + T.dayTotals(x.report).reimburse, 0));
+      E.jobs = E.recs.reduce((a, x) => a + x.report.jobs.length, 0);
+      E.jobMin = E.recs.reduce((a, x) => a + x.report.jobs.reduce((b, j) => b + T.jobMinutes(j), 0), 0);
+    });
+    return Object.values(byEmp).sort((a, b) => a.name.localeCompare(b.name));
+  }
+
+  function expenses(recs) {
+    const rows = [];
+    recs.forEach(x => x.report.receipts.forEach(r => {
+      const job = x.report.jobs.find(j => j.id === r.jobId);
+      rows.push({ rec: x, r, date: x.report.date, emp: x.report.employee.name, job, total: T.num(r.total), tax: T.num(r.tax), own: /own money|reimburse/i.test(r.paidWith || '') });
+    }));
+    return rows;
+  }
+
+  function jobs(recs) {
+    const rows = [], cat = O.setup.parts;
+    recs.forEach(x => x.report.jobs.forEach(j => {
+      const mins = T.jobMinutes(j), rate = rateFor(x.report);
+      const labour = T.round2(mins / 60 * rate * burden());
+      const parts = T.round2(T.partsCost(j, cat));
+      const jobRcpts = x.report.receipts.filter(r => r.jobId === j.id).reduce((a, r) => a + T.num(r.total) - T.num(r.tax), 0);
+      const revenue = T.num(j.charge) || T.num((j.collected || {}).amount);
+      const collected = T.num((j.collected || {}).amount);
+      rows.push({ rec: x, j, date: x.report.date, emp: x.report.employee.name, mins, labour, parts, other: T.round2(jobRcpts), revenue, collected,
+        owing: T.round2(Math.max(0, revenue - collected)), margin: T.round2(revenue - labour - parts - jobRcpts) });
+    }));
+    return rows;
+  }
+
+  function totals(recs) {
+    const ts = timesheets(recs), ex = expenses(recs), jb = jobs(recs);
+    const t = {
+      ts, ex, jb, reports: recs.length,
+      minutes: ts.reduce((a, e) => a + e.minutes, 0), ot: ts.reduce((a, e) => a + e.ot, 0),
+      wages: ts.reduce((a, e) => a + e.gross, 0), labourCost: ts.reduce((a, e) => a + e.cost, 0),
+      expenses: ex.reduce((a, e) => a + e.total, 0), expTax: ex.reduce((a, e) => a + e.tax, 0),
+      reimburse: ts.reduce((a, e) => a + e.reimburse, 0), mileage: ts.reduce((a, e) => a + e.mileage, 0),
+      km: ts.reduce((a, e) => a + e.km, 0), jobs: jb.length,
+      revenue: jb.reduce((a, j) => a + j.revenue, 0), collected: jb.reduce((a, j) => a + j.collected, 0),
+      owing: jb.reduce((a, j) => a + j.owing, 0),
+      parts: jb.reduce((a, j) => a + j.parts, 0),
+      jobMin: jb.reduce((a, j) => a + j.mins, 0)
+    };
+    // receipts for parts/materials already show up as parts cost when a catalogue part
+    // is logged, so profit uses catalogue parts + every non-parts receipt (pre-tax).
+    t.otherExp = ex.filter(e => !/parts|material/i.test(e.r.category)).reduce((a, e) => a + e.total - e.tax, 0);
+    t.partsReceipts = ex.filter(e => /parts|material/i.test(e.r.category)).reduce((a, e) => a + e.total - e.tax, 0);
+    t.materials = Math.max(t.parts, t.partsReceipts);
+    t.gross = t.revenue - t.labourCost - t.materials - t.otherExp - t.mileage;
+    t.margin = t.revenue ? t.gross / t.revenue : 0;
+    t.billable = t.minutes ? t.jobMin / t.minutes : 0;
+    t.flags = recs.flatMap(x => T.checkDay(x.report).map(f => Object.assign({ rec: x }, f)));
+    return t;
+  }
+
+  /* ---------------- render ---------------- */
+  function render() {
+    $('#rangeBar').classList.toggle('hide', ['inbox', 'setup', 'backup'].includes(O.tab));
+    const emps = {}; O.days.forEach(x => { emps[empKey(x.report)] = x.report.employee.name; });
+    $('#empFilter').innerHTML = '<option value="">Everyone</option>' + Object.entries(emps).sort((a, b) => a[1].localeCompare(b[1])).map(([k, n]) => `<option value="${esc(k)}" ${k === O.emp ? 'selected' : ''}>${esc(n)}</option>`).join('');
+    const recs = inRange();
+    $('#rangeNote').textContent = recs.length + ' day report' + (recs.length === 1 ? '' : 's') + ' in this period';
+    ({ inbox: renderInbox, overview: renderOverview, time: renderTime, expenses: renderExpenses, jobs: renderJobs, reports: renderReports, setup: renderSetup, backup: renderBackup })[O.tab](recs);
+  }
+
+  const bars = (rows, fmt) => {
+    const max = Math.max(1, ...rows.map(r => r[1]));
+    return `<table class="t"><tbody>${rows.map(([label, v, extra]) => `<tr><td style="width:38%">${esc(label)}</td><td><div class="barcell" title="${esc(label)}: ${esc(fmt(v))}"><div class="b" style="width:${Math.max(0.5, v / max * 70)}%"></div><span class="v">${fmt(v)}</span></div></td>${extra != null ? `<td class="num small">${extra}</td>` : ''}</tr>`).join('')}</tbody></table>`;
+  };
+  const kpi = (label, value, note) => `<div class="kpi"><span>${label}</span><b>${value}</b>${note ? `<small>${note}</small>` : ''}</div>`;
+  const pct = v => Math.round(v * 100) + '%';
+  const empty = msg => `<div class="card" style="text-align:center;padding:40px"><p class="muted">${msg}</p></div>`;
+
+  /* ---- INBOX ---- */
+  function renderInbox() {
+    const all = O.days.slice().sort((a, b) => (a.status === 'new' ? 0 : 1) - (b.status === 'new' ? 0 : 1) || b.report.date.localeCompare(a.report.date) || a.report.employee.name.localeCompare(b.report.employee.name));
+    const nNew = all.filter(x => x.status === 'new').length, nFlag = all.filter(x => x.status === 'flagged').length;
+    const list = O.inboxShow === 'all' ? all.slice(0, 400) : all.filter(x => x.status !== 'approved');
+    $('#panel-inbox').innerHTML = `
+      <div class="drop" id="drop">
+        <h2 style="margin:0 0 4px">Drop the crew's day reports here</h2>
+        <p style="margin:0 0 12px">The <code>Tally_Name_Date.json</code> files that arrive by email or text. Drop several at once, or</p>
+        <label class="btn photo-btn">Choose files…<input type="file" id="fileIn" multiple accept=".json,application/json"></label>
+      </div>
+      <div class="kpis" style="margin-top:14px">
+        ${kpi('Waiting for review', nNew)}${kpi('Flagged', nFlag)}${kpi('Approved', all.filter(x => x.status === 'approved').length)}${kpi('Reports stored', all.length)}
+      </div>
+      ${O.setup.employees.length ? missingReports() : ''}
+      <div class="card">
+        <div class="row" style="align-items:center;margin-bottom:8px"><h2 class="grow" style="margin:0">${O.inboxShow === 'all' ? 'All reports' : 'To review'}</h2>
+          ${nNew ? `<button class="btn btn-good btn-sm" data-act="approveClean">Approve all with no problems</button>` : ''}
+          <button class="btn btn-q btn-sm" data-act="inboxShow">${O.inboxShow === 'all' ? 'Show only to review' : 'Show approved too'}</button></div>
+        ${list.length ? `<div class="tscroll"><table class="t"><thead><tr><th>Date</th><th>Employee</th><th class="num">Hours</th><th class="num">Jobs</th><th class="num">Receipts</th><th class="num">Collected</th><th>Problems</th><th>Sent</th><th>Status</th></tr></thead><tbody>
+          ${list.map(x => { const r = x.report, t = T.dayTotals(r), f = T.checkDay(r), bad = f.filter(z => z.lvl === 'bad').length, warn = f.filter(z => z.lvl === 'warn').length; return `
+            <tr class="click" data-act="open" data-k="${esc(x.key)}"><td>${T.niceDate(r.date)}</td><td>${esc(r.employee.name)}${empFor(r) ? '' : ' <span class="tag warn" title="Not in Setup, so no pay rate">new name</span>'}</td>
+            <td class="num">${T.hrs(t.minutes)}</td><td class="num">${t.jobs}</td><td class="num">${money(t.receipts)}</td><td class="num">${money(t.collected)}</td>
+            <td>${bad ? `<span class="tag bad">${bad} serious</span> ` : ''}${warn ? `<span class="tag warn">${warn} to check</span>` : ''}${!bad && !warn ? '<span class="small">none</span>' : ''}</td>
+            <td class="small">${r.submittedAt ? new Date(r.submittedAt).toLocaleString('en-CA', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : ''}</td>
+            <td><span class="tag ${x.status === 'approved' ? 'good' : x.status === 'flagged' ? 'bad' : 'warn'}">${x.status === 'new' ? 'To review' : x.status}</span></td></tr>`; }).join('')}
+          </tbody></table></div>` : `<p class="muted">Nothing waiting. ${O.days.length ? '' : 'No reports yet: drop files above, or load the demo from the Backup tab to see how it works.'}</p>`}
+      </div>`;
+    const drop = $('#drop');
+    ['dragenter', 'dragover'].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.add('over'); }));
+    ['dragleave', 'drop'].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.remove('over'); }));
+    drop.addEventListener('drop', e => importFiles(e.dataTransfer.files));
+  }
+
+  // Working days in the last 7 with no report from an active employee.
+  function missingReports() {
+    const out = [];
+    for (let k = 1; k <= 7; k++) {
+      const d = T.addDays(T.today(), -k), dow = T.dateObj(d).getDay();
+      if (dow === 0 || dow === 6) continue;
+      O.setup.employees.filter(e => e.active !== false).forEach(e => {
+        if (!O.days.some(x => x.report.date === d && empFor(x.report) === e)) out.push(e.name + ', ' + T.niceDate(d));
+      });
+    }
+    if (!out.length) return '';
+    return `<div class="card"><h3>No report received (last 7 weekdays)</h3><p class="small" style="margin:0 0 6px">Could be a day off. If not, ask them to send it again from Settings on their phone.</p>${out.slice(0, 12).map(s => `<div class="flag info">${esc(s)}</div>`).join('')}${out.length > 12 ? `<p class="small">…and ${out.length - 12} more</p>` : ''}</div>`;
+  }
+
+  async function importFiles(files) {
+    let added = 0, replaced = 0, bad = 0, setupLoaded = false;
+    for (const f of files) {
+      try {
+        const data = JSON.parse(await T.readFile(f));
+        if (data.kind === 'tally-backup') { await restore(data); T.toast('Backup restored'); return; }
+        if (data.kind === 'tally-setup') { O.setup = mergeSetup(data); saveSetup(); setupLoaded = true; continue; }
+        const list = Array.isArray(data) ? data : [data];
+        for (const r of list) {
+          if (!r || r.kind !== 'tally-day' || !r.date || !r.employee) { bad++; continue; }
+          r.jobs = r.jobs || []; r.receipts = r.receipts || []; r.shift = r.shift || { breaks: [] }; r.shift.breaks = r.shift.breaks || []; r.vehicle = r.vehicle || {}; r.endOfDay = r.endOfDay || {};
+          const key = recKey(r), had = O.days.find(x => x.key === key);
+          const rec = { key, report: r, status: 'new', note: had ? 'Replaces a version received ' + new Date(had.importedAt).toLocaleString('en-CA') : '', importedAt: new Date().toISOString() };
+          await db.put('days', key, rec);
+          if (had) { O.days[O.days.indexOf(had)] = rec; replaced++; } else { O.days.push(rec); added++; }
+        }
+      } catch (_) { bad++; }
+    }
+    T.toast(`${added} new report${added === 1 ? '' : 's'}` + (replaced ? `, ${replaced} replaced` : '') + (bad ? `, ${bad} file${bad === 1 ? '' : 's'} not recognised` : '') + (setupLoaded ? ', setup loaded' : ''));
+    render();
+  }
+
+  /* ---- report detail ---- */
+  function openReport(key) {
+    const x = O.days.find(y => y.key === key); if (!x) return;
+    const r = x.report, t = T.dayTotals(r), f = T.checkDay(r), emp = empFor(r), e = r.endOfDay || {};
+    openModal(`
+      <div class="hd"><h2>${esc(r.employee.name)} · ${T.niceDate(r.date)}</h2>
+        <button class="btn btn-good btn-sm" data-act="setStatus" data-s="approved" data-k="${esc(key)}">Approve</button>
+        <button class="btn btn-q btn-sm" data-act="setStatus" data-s="flagged" data-k="${esc(key)}">Flag</button>
+        <button class="btn btn-q btn-sm" data-act="closeModal">Close</button></div>
+      ${x.note ? `<div class="callout">${esc(x.note)}</div>` : ''}
+      ${!emp ? `<div class="callout">${esc(r.employee.name)} is not in Setup yet, so there is no pay rate for labour cost. <button class="linkbtn" data-act="addEmp" data-k="${esc(key)}">Add them now</button></div>` : ''}
+      <div class="kpis">${kpi('Paid hours', T.hrs(t.minutes), `${esc(r.shift.clockIn || '?')}–${esc(r.shift.clockOut || '?')}, breaks ${t.breakMinutes} min`)}${kpi('Jobs', t.jobs)}${kpi('Collected', money(t.collected))}${kpi('Receipts', money(t.receipts), tax() + ' ' + money(t.tax))}${kpi('Owed to employee', money(t.reimburse))}${kpi('Km', t.km, esc(r.vehicle.unit || ''))}</div>
+      ${f.length ? `<div class="card"><h3>Problems</h3>${f.map(z => `<div class="flag ${z.lvl}">${esc(z.msg)}</div>`).join('')}</div>` : ''}
+      <div class="card"><h3>Jobs</h3>${r.jobs.length ? `<div class="tscroll"><table class="t"><thead><tr><th>Time</th><th>Customer / address</th><th>Type</th><th>Work done</th><th>Parts</th><th class="num">Job total</th><th class="num">Collected</th><th>Result</th></tr></thead><tbody>
+        ${r.jobs.map(j => `<tr><td class="num">${esc(j.arrive)}–${esc(j.leave)}<br><span class="small">${T.hrs(T.jobMinutes(j))} h</span></td>
+          <td><b>${esc(j.customer)}</b> ${j.invoiceNo ? `<span class="small">#${esc(j.invoiceNo)}</span>` : ''}<br>${esc(j.address)}${j.gps ? ` <a class="small" target="_blank" rel="noopener" href="https://www.google.com/maps?q=${j.gps.lat},${j.gps.lng}">map</a>` : ''}</td>
+          <td>${esc(j.type)}</td><td>${esc(j.workDone)}${j.lead ? `<div class="small" style="color:var(--accent)"><b>Lead:</b> ${esc(j.lead)}</div>` : ''}</td>
+          <td class="small">${(j.parts || []).map(p => esc(p.qty + ' × ' + p.name)).join('<br>')}</td>
+          <td class="num">${j.charge ? money(T.num(j.charge)) : ''}</td>
+          <td class="num">${T.num((j.collected || {}).amount) ? money(T.num(j.collected.amount)) + '<br><span class="small">' + esc(j.collected.method) + '</span>' : '<span class="small">' + esc((j.collected || {}).method || '') + '</span>'}</td>
+          <td><span class="tag ${j.status === 'Completed' ? 'good' : 'warn'}">${esc(j.status)}</span>${j.reviewAsked ? '<br><span class="small">review asked</span>' : ''}</td></tr>
+          ${(j.photos || []).length ? `<tr><td></td><td colspan="7"><div class="thumbs">${j.photos.map(p => `<img class="thumb" src="${p}" data-act="zoom" alt="Job photo">`).join('')}</div></td></tr>` : ''}`).join('')}
+        </tbody></table></div>` : '<p class="muted">No jobs.</p>'}</div>
+      <div class="card"><h3>Receipts</h3>${r.receipts.length ? `<div class="rcpt">${r.receipts.map(c => `<figure>${c.photo ? `<img src="${c.photo}" data-act="zoom" alt="Receipt">` : '<div style="height:150px;display:grid;place-items:center;background:var(--soft)" class="small">No photo</div>'}
+        <figcaption><b>${esc(c.vendor)}</b> ${money(T.num(c.total))}<br>${esc(c.category)} · ${tax()} ${money(T.num(c.tax))}${c.litres ? ' · ' + c.litres + ' L' : ''}<br><span class="small">${esc(c.paidWith)}${c.note ? ' · ' + esc(c.note) : ''}</span></figcaption></figure>`).join('')}</div>` : '<p class="muted">No receipts.</p>'}</div>
+      <div class="cols">
+        <div class="card"><h3>Vehicle</h3><p>${esc(r.vehicle.unit || 'None')} · ${esc(r.vehicle.odoStart || '?')} → ${esc(r.vehicle.odoEnd || '?')} km<br>Walk-around: ${r.vehicle.preTrip ? 'done' : '<b>not done</b>'}${r.vehicle.preTripIssues ? '<br>Issue: ' + esc(r.vehicle.preTripIssues) : ''}</p></div>
+        <div class="card"><h3>End of day</h3>
+          ${[['Safety', e.safety], ['Equipment', e.equipment], ['Running low', e.lowStock], ['Notes', e.notes], ['Tomorrow', e.tomorrow]].filter(z => z[1]).map(z => `<p style="margin:4px 0"><b>${z[0]}:</b> ${esc(z[1])}</p>`).join('') || '<p class="muted">Nothing reported.</p>'}
+          <p class="small">Signed: ${esc(e.signed || 'not signed')}</p></div>
+      </div>
+      <div class="row"><button class="btn btn-q btn-sm" data-act="dlReport" data-k="${esc(key)}">Download this report file</button><button class="btn btn-q btn-sm" data-act="delReport" data-k="${esc(key)}">Delete report</button></div>`);
+  }
+
+  /* ---- OVERVIEW ---- */
+  function renderOverview(recs) {
+    if (!recs.length) { $('#panel-overview').innerHTML = empty('No day reports in this period. Change the period above, or drop reports in the Inbox.'); return; }
+    const t = totals(recs);
+    const cats = {}; t.ex.forEach(e => { cats[e.r.category] = (cats[e.r.category] || 0) + e.total; });
+    const weeks = {}; t.jb.forEach(j => { const w = T.weekStart(j.date, O.setup.company.weekStart); weeks[w] = (weeks[w] || 0) + j.revenue; });
+    const unapproved = recs.filter(x => x.status !== 'approved').length;
+    const safety = recs.filter(x => (x.report.endOfDay.safety || '').trim());
+    const equip = recs.filter(x => (x.report.endOfDay.equipment || '').trim() || (x.report.vehicle.preTripIssues || '').trim());
+    const callbacks = t.jb.filter(j => j.j.status === 'Callback needed');
+    const leads = t.jb.filter(j => j.j.lead);
+    $('#panel-overview').innerHTML = `
+      <div class="kpis">
+        ${kpi('Job revenue', money(t.revenue), money(t.owing) + ' not collected yet')}
+        ${kpi('Labour cost', money(t.labourCost), T.hrs(t.minutes) + ' h, ' + T.hrs(t.ot) + ' h overtime')}
+        ${kpi('Parts & materials', money(t.materials))}
+        ${kpi('Other expenses', money(t.otherExp + t.mileage), 'before ' + tax())}
+        ${kpi('Gross profit', money(t.gross), pct(t.margin) + ' of revenue')}
+        ${kpi('Jobs', t.jobs, (t.jobs / Math.max(1, t.reports)).toFixed(1) + ' per tech-day')}
+        ${kpi('Time on jobs', pct(t.billable), 'of paid hours')}
+        ${kpi('Owed to staff', money(t.reimburse + t.mileage), 'receipts + mileage')}
+      </div>
+      ${unapproved ? `<div class="callout">${unapproved} report${unapproved === 1 ? '' : 's'} in this period ${unapproved === 1 ? 'is' : 'are'} not approved yet. <button class="linkbtn" data-act="tab" data-tab="inbox">Review in the Inbox</button></div>` : ''}
+      <div class="cols">
+        <div class="card"><h3>Paid hours by employee</h3>${bars(t.ts.map(e => [e.name, e.minutes / 60, e.ot ? T.hrs(e.ot) + ' h OT' : '']), v => v.toFixed(1) + ' h')}</div>
+        <div class="card"><h3>Expenses by category</h3>${bars(Object.entries(cats).sort((a, b) => b[1] - a[1]), money)}</div>
+        <div class="card"><h3>Job revenue by week</h3>${bars(Object.keys(weeks).sort().map(w => ['Week of ' + T.niceDate(w), weeks[w]]), money)}</div>
+        <div class="card"><h3>Needs attention</h3>
+          ${safety.map(x => `<div class="flag bad">Safety: ${esc(x.report.employee.name)}, ${T.niceDate(x.report.date)}: ${esc(x.report.endOfDay.safety)}</div>`).join('')}
+          ${equip.map(x => `<div class="flag warn">Equipment: ${esc(x.report.employee.name)}: ${esc(x.report.endOfDay.equipment || x.report.vehicle.preTripIssues)}</div>`).join('')}
+          ${callbacks.slice(0, 6).map(j => `<div class="flag warn">Callback: ${esc(j.j.customer)} (${esc(j.emp)}, ${T.niceDate(j.date)})</div>`).join('')}
+          ${callbacks.length > 6 ? `<div class="flag info">…and ${callbacks.length - 6} more callbacks (Jobs tab)</div>` : ''}
+          ${t.ex.filter(e => !e.r.photo).length ? `<div class="flag warn">${t.ex.filter(e => !e.r.photo).length} receipts have no photo</div>` : ''}
+          ${!safety.length && !equip.length && !callbacks.length ? '<div class="flag ok">Nothing urgent.</div>' : ''}
+        </div>
+      </div>
+      ${leads.length ? `<div class="card"><h3>Sales leads from the field (${leads.length})</h3><table class="t"><thead><tr><th>Date</th><th>Customer</th><th>Lead</th><th>Tech</th></tr></thead><tbody>${leads.map(j => `<tr><td>${T.niceDate(j.date)}</td><td>${esc(j.j.customer)}<br><span class="small">${esc(j.j.address)}</span></td><td>${esc(j.j.lead)}</td><td>${esc(j.emp)}</td></tr>`).join('')}</tbody></table></div>` : ''}`;
+  }
+
+  /* ---- TIMESHEETS ---- */
+  function renderTime(recs) {
+    if (!recs.length) { $('#panel-time').innerHTML = empty('No day reports in this period.'); return; }
+    const ts = timesheets(recs), c = O.setup.company;
+    $('#panel-time').innerHTML = `
+      <div class="toolbar"><div class="grow small">Overtime rule: over ${c.otDaily || '—'} h a day or ${c.otWeekly || '—'} h a week, whichever gives more, paid at 1.5×. Change it in Setup.</div>
+        <button class="btn btn-q" data-act="csv" data-what="payroll">Payroll summary CSV</button><button class="btn btn-q" data-act="csv" data-what="time">Daily hours CSV</button><button class="btn btn-o" data-act="printPanel" data-p="time">Print</button></div>
+      <div class="card"><h2>Payroll summary · ${rangeLabel()}</h2><div class="tscroll"><table class="t"><thead><tr><th>Employee</th><th class="num">Days</th><th class="num">Regular h</th><th class="num">Overtime h</th><th class="num">Rate</th><th class="num">Gross wages</th><th class="num">Receipts to repay</th><th class="num">Mileage</th></tr></thead><tbody>
+        ${ts.map(e => `<tr><td>${esc(e.name)}${e.rate ? '' : ' <span class="tag warn">no pay rate</span>'}</td><td class="num">${e.recs.length}</td><td class="num">${T.hrs(e.reg)}</td><td class="num">${T.hrs(e.ot)}</td><td class="num">${e.rate ? money(e.rate) : '—'}</td><td class="num">${money(e.gross)}</td><td class="num">${money(e.reimburse)}</td><td class="num">${e.mileage ? money(e.mileage) + `<br><span class="small">${e.personalKm} km</span>` : '—'}</td></tr>`).join('')}
+        <tr class="sum"><td>Total</td><td class="num">${ts.reduce((a, e) => a + e.recs.length, 0)}</td><td class="num">${T.hrs(ts.reduce((a, e) => a + e.reg, 0))}</td><td class="num">${T.hrs(ts.reduce((a, e) => a + e.ot, 0))}</td><td></td><td class="num">${money(ts.reduce((a, e) => a + e.gross, 0))}</td><td class="num">${money(ts.reduce((a, e) => a + e.reimburse, 0))}</td><td class="num">${money(ts.reduce((a, e) => a + e.mileage, 0))}</td></tr>
+      </tbody></table></div><p class="small">Gross wages are an estimate from the hours and the pay rates in Setup, before vacation pay, deductions and statutory holiday pay. Your payroll system has the final numbers.</p></div>
+      ${ts.map(e => `<div class="card"><h3>${esc(e.name)}</h3><div class="tscroll"><table class="t"><thead><tr><th>Date</th><th>Start</th><th>Finish</th><th class="num">Break</th><th class="num">Paid h</th><th class="num">Jobs</th><th>Vehicle</th><th class="num">Km</th><th>Status</th></tr></thead><tbody>
+        ${e.weeks.map(w => w.days.map(x => { const r = x.report, m = T.dayMinutes(r); return `<tr class="click" data-act="open" data-k="${esc(x.key)}"><td>${T.niceDate(r.date)}</td><td>${esc(r.shift.clockIn)}</td><td>${esc(r.shift.clockOut)}</td><td class="num">${T.breakMinutes(r)} min</td><td class="num">${T.hrs(m)}${m > T.num(c.otDaily) * 60 && c.otDaily ? ' <span class="tag warn">OT</span>' : ''}</td><td class="num">${r.jobs.length}</td><td class="small">${esc(r.vehicle.unit || '')}</td><td class="num">${T.km(r) || ''}</td><td><span class="tag ${x.status === 'approved' ? 'good' : x.status === 'flagged' ? 'bad' : 'warn'}">${x.status}</span></td></tr>`; }).join('') +
+          `<tr class="sum"><td colspan="4">Week of ${T.niceDate(w.week)}${w.partial ? ' <span class="small">(part of the week is outside this period)</span>' : ''}</td><td class="num">${T.hrs(w.minutes)}</td><td colspan="4" class="small">Regular ${T.hrs(w.reg)} h · Overtime ${T.hrs(w.ot)} h</td></tr>`).join('')}
+      </tbody></table></div></div>`).join('')}`;
+  }
+
+  /* ---- EXPENSES ---- */
+  function renderExpenses(recs) {
+    if (!recs.length) { $('#panel-expenses').innerHTML = empty('No day reports in this period.'); return; }
+    const all = expenses(recs), rows = all.filter(e => !O.expCat || e.r.category === O.expCat);
+    const cats = {}; all.forEach(e => { const c = cats[e.r.category] = cats[e.r.category] || { n: 0, total: 0, tax: 0 }; c.n++; c.total += e.total; c.tax += e.tax; });
+    const fuel = all.filter(e => e.r.category === 'Fuel'), litres = fuel.reduce((a, e) => a + T.num(e.r.litres), 0);
+    const truckKm = recs.filter(x => !/personal/i.test(x.report.vehicle.unit || '')).reduce((a, x) => a + T.km(x.report), 0);
+    $('#panel-expenses').innerHTML = `
+      <div class="toolbar"><label class="fld"><span>Category</span><select id="expCat"><option value="">All categories</option>${Object.keys(cats).sort().map(c => `<option ${c === O.expCat ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select></label><div class="grow"></div>
+        <button class="btn btn-q" data-act="csv" data-what="expenses">Expense ledger CSV</button><button class="btn btn-o" data-act="printPanel" data-p="expenses">Print</button></div>
+      <div class="kpis">${kpi('Total receipts', money(all.reduce((a, e) => a + e.total, 0)), all.length + ' receipts')}${kpi(tax() + ' paid (input tax credits)', money(all.reduce((a, e) => a + e.tax, 0)))}${kpi('Paid by staff, to repay', money(all.filter(e => e.own).reduce((a, e) => a + e.total, 0)))}${kpi('No photo', all.filter(e => !e.r.photo).length, 'receipts')}${litres && truckKm ? kpi('Fuel use', (litres / truckKm * 100).toFixed(1) + ' L/100 km', Math.round(litres) + ' L over ' + truckKm.toLocaleString() + ' km') : ''}</div>
+      <div class="cols"><div class="card"><h3>By category</h3><table class="t"><thead><tr><th>Category</th><th class="num">Receipts</th><th class="num">Before ${tax()}</th><th class="num">${tax()}</th><th class="num">Total</th></tr></thead><tbody>
+        ${Object.entries(cats).sort((a, b) => b[1].total - a[1].total).map(([c, v]) => `<tr><td>${esc(c)}</td><td class="num">${v.n}</td><td class="num">${money(v.total - v.tax)}</td><td class="num">${money(v.tax)}</td><td class="num">${money(v.total)}</td></tr>`).join('')}
+        <tr class="sum"><td>Total</td><td class="num">${all.length}</td><td class="num">${money(all.reduce((a, e) => a + e.total - e.tax, 0))}</td><td class="num">${money(all.reduce((a, e) => a + e.tax, 0))}</td><td class="num">${money(all.reduce((a, e) => a + e.total, 0))}</td></tr></tbody></table></div>
+        <div class="card"><h3>Spending by category</h3>${bars(Object.entries(cats).map(([c, v]) => [c, v.total]).sort((a, b) => b[1] - a[1]), money)}</div></div>
+      <div class="card"><h3>Receipts${O.expCat ? ': ' + esc(O.expCat) : ''}</h3><div class="tscroll"><table class="t"><thead><tr><th></th><th>Date</th><th>Employee</th><th>Vendor</th><th>Category</th><th>Paid with</th><th>Job</th><th class="num">${tax()}</th><th class="num">Total</th></tr></thead><tbody>
+        ${rows.map(e => `<tr><td>${e.r.photo ? `<img class="thumb" style="width:36px;height:36px" src="${e.r.photo}" data-act="zoom" alt="Receipt">` : '<span class="tag warn">no photo</span>'}</td><td>${T.niceDate(e.date)}</td><td>${esc(e.emp)}</td><td>${esc(e.r.vendor)}${e.r.note ? `<br><span class="small">${esc(e.r.note)}</span>` : ''}</td><td>${esc(e.r.category)}${e.r.litres ? `<br><span class="small">${e.r.litres} L</span>` : ''}</td><td class="small">${esc(e.r.paidWith)}</td><td class="small">${e.job ? esc(e.job.customer) : ''}</td><td class="num">${money(e.tax)}</td><td class="num">${money(e.total)}</td></tr>`).join('')}
+      </tbody></table></div></div>`;
+  }
+
+  /* ---- JOBS ---- */
+  function renderJobs(recs) {
+    if (!recs.length) { $('#panel-jobs').innerHTML = empty('No day reports in this period.'); return; }
+    const rows = jobs(recs);
+    const sorters = { date: (a, b) => a.date.localeCompare(b.date) || a.j.arrive.localeCompare(b.j.arrive), margin: (a, b) => a.margin - b.margin, revenue: (a, b) => b.revenue - a.revenue, time: (a, b) => b.mins - a.mins };
+    rows.sort(sorters[O.jobSort] || sorters.date);
+    const types = {}; rows.forEach(r => { const k = r.j.type || 'Other'; const t = types[k] = types[k] || { n: 0, mins: 0, rev: 0, margin: 0, cb: 0 }; t.n++; t.mins += r.mins; t.rev += r.revenue; t.margin += r.margin; if (r.j.status === 'Callback needed') t.cb++; });
+    const parts = {}; rows.forEach(r => (r.j.parts || []).forEach(p => { const k = p.name; const x = parts[k] = parts[k] || { qty: 0, cost: 0 }; x.qty += T.num(p.qty || 1); x.cost += T.partsCost({ parts: [p] }, O.setup.parts); }));
+    $('#panel-jobs').innerHTML = `
+      <div class="toolbar"><label class="fld"><span>Sort</span><select id="jobSort">${[['date', 'Date'], ['margin', 'Lowest margin first'], ['revenue', 'Highest revenue first'], ['time', 'Longest first']].map(([v, l]) => `<option value="${v}" ${v === O.jobSort ? 'selected' : ''}>${l}</option>`).join('')}</select></label><div class="grow small">Labour cost = time on site × the tech's pay rate × ${burden().toFixed(2)} for employer costs. Travel time between jobs is not charged to a job.</div>
+        <button class="btn btn-q" data-act="csv" data-what="jobs">Jobs CSV</button><button class="btn btn-o" data-act="printPanel" data-p="jobs">Print</button></div>
+      <div class="cols">
+        <div class="card"><h3>By type of job</h3><table class="t"><thead><tr><th>Type</th><th class="num">Jobs</th><th class="num">Avg time</th><th class="num">Avg revenue</th><th class="num">Avg margin</th><th class="num">Callbacks</th></tr></thead><tbody>
+          ${Object.entries(types).sort((a, b) => b[1].n - a[1].n).map(([k, t]) => `<tr><td>${esc(k)}</td><td class="num">${t.n}</td><td class="num">${T.hrs(t.mins / t.n)} h</td><td class="num">${money(t.rev / t.n)}</td><td class="num">${money(t.margin / t.n)}</td><td class="num">${t.cb || ''}</td></tr>`).join('')}</tbody></table></div>
+        <div class="card"><h3>Parts used</h3><table class="t"><thead><tr><th>Part</th><th class="num">Qty</th><th class="num">Cost</th></tr></thead><tbody>
+          ${Object.entries(parts).sort((a, b) => b[1].qty - a[1].qty).map(([k, p]) => `<tr><td>${esc(k)}${O.setup.parts.some(c => c.name === k) ? '' : ' <span class="tag warn" title="Not in the parts list in Setup, so no cost">not in list</span>'}</td><td class="num">${p.qty}</td><td class="num">${money(p.cost)}</td></tr>`).join('') || '<tr><td colspan="3" class="muted">No parts logged.</td></tr>'}</tbody></table></div>
+      </div>
+      <div class="card"><h3>Every job (${rows.length})</h3><div class="tscroll"><table class="t"><thead><tr><th>Date</th><th>Tech</th><th>Customer</th><th>Type</th><th class="num">Hours</th><th class="num">Revenue</th><th class="num">Labour</th><th class="num">Parts</th><th class="num">Other</th><th class="num">Margin</th><th>Result</th></tr></thead><tbody>
+        ${rows.map(r => `<tr class="click" data-act="open" data-k="${esc(r.rec.key)}"><td>${T.niceDate(r.date)}</td><td>${esc(r.emp)}</td><td>${esc(r.j.customer)}<br><span class="small">${esc(r.j.address)}</span></td><td class="small">${esc(r.j.type)}</td><td class="num">${T.hrs(r.mins)}</td><td class="num">${money(r.revenue)}${r.owing ? `<br><span class="small">${money(r.owing)} owing</span>` : ''}</td><td class="num">${money(r.labour)}</td><td class="num">${money(r.parts)}</td><td class="num">${r.other ? money(r.other) : ''}</td><td class="num" style="${r.margin < 0 ? 'color:var(--bad);font-weight:700' : ''}">${money(r.margin)}</td><td><span class="tag ${r.j.status === 'Completed' ? 'good' : 'warn'}">${esc(r.j.status)}</span></td></tr>`).join('')}
+      </tbody></table></div></div>`;
+  }
+
+  /* ---- REPORTS ---- */
+  function renderReports(recs) {
+    const kinds = [['owner', 'Owner: one-page summary'], ['gm', 'General manager: operations'], ['accountant', 'Accountant / bookkeeper pack'], ['receipts', 'Receipt book (photos, for the accountant)']];
+    let body = '';
+    if (!recs.length) body = empty('No day reports in this period.');
+    else body = `<div class="report">${({ owner: ownerReport, gm: gmReport, accountant: accountantReport, receipts: receiptBook })[O.report](recs)}</div>`;
+    $('#panel-reports').innerHTML = `
+      <div class="toolbar no-print"><label class="fld"><span>Report</span><select id="reportSel">${kinds.map(([v, l]) => `<option value="${v}" ${v === O.report ? 'selected' : ''}>${l}</option>`).join('')}</select></label><div class="grow"></div>
+        ${O.report === 'accountant' ? '<button class="btn btn-q" data-act="csv" data-what="payroll">Payroll CSV</button><button class="btn btn-q" data-act="csv" data-what="expenses">Expenses CSV</button><button class="btn btn-q" data-act="csv" data-what="collections">Payments CSV</button>' : ''}
+        <button class="btn" data-act="printPanel" data-p="reports">Print / save as PDF</button></div>${body}`;
+  }
+  const head = (title, who) => `<h1>${esc(title)}</h1><p class="muted" style="margin:0 0 14px">${esc(O.setup.company.name)} · ${rangeLabel()} · prepared ${new Date().toLocaleDateString('en-CA', { month: 'long', day: 'numeric', year: 'numeric' })}${who ? ' for ' + esc(who) : ''}</p>`;
+  const notApproved = recs => { const n = recs.filter(x => x.status !== 'approved').length; return n ? `<div class="callout">${n} of ${recs.length} day reports in this period are not approved yet. Figures may change.</div>` : ''; };
+
+  function ownerReport(recs) {
+    const t = totals(recs);
+    const weeks = {};
+    t.jb.forEach(j => { const w = T.weekStart(j.date, O.setup.company.weekStart); const x = weeks[w] = weeks[w] || { rev: 0, jobs: 0, labour: 0, min: 0 }; x.rev += j.revenue; x.jobs++; });
+    t.ts.forEach(e => e.weeks.forEach(w => { const x = weeks[w.week] = weeks[w.week] || { rev: 0, jobs: 0, labour: 0, min: 0 }; x.min += w.minutes; x.labour += (w.reg / 60 * e.rate + w.ot / 60 * e.rate * 1.5) * burden(); }));
+    const cb = t.jb.filter(j => j.j.status === 'Callback needed').length, leads = t.jb.filter(j => j.j.lead), reviews = t.jb.filter(j => j.j.reviewAsked).length;
+    const obs = [];
+    obs.push(`Revenue per paid labour hour was <b>${money(t.revenue / Math.max(1, t.minutes / 60))}</b>; labour cost was <b>${pct(t.labourCost / Math.max(1, t.revenue))}</b> of revenue.`);
+    obs.push(`Crews spent <b>${pct(t.billable)}</b> of paid time on site. The rest is driving, supply runs, shop time and breaks${t.billable < 0.6 ? ': worth looking at routing and scheduling' : ''}.`);
+    if (t.ot) obs.push(`Overtime: <b>${T.hrs(t.ot)} h</b> (${money(t.ts.reduce((a, e) => a + e.ot / 60 * e.rate * 0.5, 0))} in overtime premium).`);
+    if (cb) obs.push(`<b>${cb}</b> callback${cb === 1 ? '' : 's'} (${pct(cb / Math.max(1, t.jobs))} of jobs). Every callback is an unpaid return trip.`);
+    if (t.owing) obs.push(`<b>${money(t.owing)}</b> of job revenue was not collected on site and needs invoicing or follow-up.`);
+    obs.push(`Techs asked for a review on <b>${pct(reviews / Math.max(1, t.jobs))}</b> of jobs and logged <b>${leads.length}</b> sales lead${leads.length === 1 ? '' : 's'}.`);
+    const neg = t.jb.filter(j => j.margin < 0 && j.revenue > 0);
+    if (neg.length) obs.push(`<b>${neg.length}</b> paid job${neg.length === 1 ? '' : 's'} lost money after labour and parts. See the Jobs tab sorted by lowest margin.`);
+    return head('Owner summary', 'the owner') + notApproved(recs) + `
+      <div class="kpis">${kpi('Job revenue', money(t.revenue))}${kpi('Gross profit', money(t.gross), pct(t.margin) + ' margin')}${kpi('Labour (with employer costs)', money(t.labourCost))}${kpi('Parts & materials', money(t.materials))}${kpi('Other expenses', money(t.otherExp + t.mileage))}${kpi('Jobs done', t.jobs)}</div>
+      <h2>What the numbers say</h2><ul>${obs.map(o => `<li style="margin:4px 0">${o}</li>`).join('')}</ul>
+      <h2>Week by week</h2><table class="t"><thead><tr><th>Week of</th><th class="num">Jobs</th><th class="num">Paid hours</th><th class="num">Revenue</th><th class="num">Labour cost</th><th class="num">Revenue per hour</th></tr></thead><tbody>
+        ${Object.keys(weeks).sort().map(w => { const x = weeks[w]; return `<tr><td>${T.niceDate(w)}</td><td class="num">${x.jobs}</td><td class="num">${T.hrs(x.min)}</td><td class="num">${money(x.rev)}</td><td class="num">${money(x.labour)}</td><td class="num">${money(x.rev / Math.max(1, x.min / 60))}</td></tr>`; }).join('')}</tbody></table>
+      <h2>Profit picture</h2><table class="t"><tbody>
+        <tr><td>Job revenue</td><td class="num">${money(t.revenue)}</td></tr>
+        <tr><td>Labour: ${T.hrs(t.minutes)} paid hours, wages ${money(t.wages)} plus ${O.setup.company.burdenPct}% employer costs</td><td class="num">−${money(t.labourCost)}</td></tr>
+        <tr><td>Parts & materials (larger of parts logged on jobs and parts receipts)</td><td class="num">−${money(t.materials)}</td></tr>
+        <tr><td>Fuel, supplies and other field expenses before ${tax()}</td><td class="num">−${money(t.otherExp)}</td></tr>
+        ${t.mileage ? `<tr><td>Mileage paid on personal vehicles</td><td class="num">−${money(t.mileage)}</td></tr>` : ''}
+        <tr class="sum"><td>Gross profit from field work</td><td class="num">${money(t.gross)}</td></tr></tbody></table>
+      <p class="small">This covers only what the crew record in the field. Rent, insurance, advertising, office wages, truck payments and the owner's pay are not in it, so this is gross profit, not net profit.</p>
+      ${leads.length ? `<h2>Sales leads from the field</h2><table class="t"><tbody>${leads.map(j => `<tr><td>${T.niceDate(j.date)}</td><td>${esc(j.j.customer)}</td><td>${esc(j.j.lead)}</td><td class="small">${esc(j.emp)}</td></tr>`).join('')}</tbody></table>` : ''}`;
+  }
+
+  function gmReport(recs) {
+    const t = totals(recs);
+    const per = t.ts.map(e => {
+      const jb = t.jb.filter(j => empKey(j.rec.report) === e.key);
+      return { e, days: e.recs.length, jobs: jb.length, avg: jb.length ? jb.reduce((a, j) => a + j.mins, 0) / jb.length : 0, onsite: e.minutes ? e.jobMin / e.minutes : 0, cb: jb.filter(j => j.j.status === 'Callback needed').length, rev: jb.reduce((a, j) => a + j.revenue, 0), reviews: jb.length ? jb.filter(j => j.j.reviewAsked).length / jb.length : 0, leads: jb.filter(j => j.j.lead).length, preTrip: e.recs.filter(x => x.report.vehicle.preTrip).length };
+    });
+    const vehicles = {};
+    recs.forEach(x => { const u = x.report.vehicle.unit; if (!u) return; const v = vehicles[u] = vehicles[u] || { km: 0, days: 0, fuel: 0, litres: 0, issues: [] }; v.km += T.km(x.report); v.days++; x.report.receipts.filter(r => r.category === 'Fuel').forEach(r => { v.fuel += T.num(r.total); v.litres += T.num(r.litres); }); if (x.report.vehicle.preTripIssues) v.issues.push(x.report.vehicle.preTripIssues); });
+    const parts = {}; t.jb.forEach(r => (r.j.parts || []).forEach(p => { parts[p.name] = (parts[p.name] || 0) + T.num(p.qty || 1); }));
+    const notes = k => recs.filter(x => (x.report.endOfDay[k] || '').trim()).map(x => `<tr><td>${T.niceDate(x.report.date)}</td><td>${esc(x.report.employee.name)}</td><td>${esc(x.report.endOfDay[k])}</td></tr>`).join('');
+    const late = recs.filter(x => x.report.submittedAt && T.ymd(new Date(x.report.submittedAt)) > x.report.date);
+    const flags = t.flags.filter(f => f.lvl !== 'info');
+    return head('Operations report', 'the general manager') + notApproved(recs) + `
+      <div class="kpis">${kpi('Jobs', t.jobs)}${kpi('Paid hours', T.hrs(t.minutes), T.hrs(t.ot) + ' h overtime')}${kpi('Time on site', pct(t.billable))}${kpi('Callbacks', t.jb.filter(j => j.j.status === 'Callback needed').length)}${kpi('Km driven', t.km.toLocaleString())}${kpi('Safety reports', recs.filter(x => x.report.endOfDay.safety).length)}</div>
+      <h2>By technician</h2><div class="tscroll"><table class="t"><thead><tr><th>Tech</th><th class="num">Days</th><th class="num">Hours</th><th class="num">Jobs</th><th class="num">Jobs/day</th><th class="num">Avg job</th><th class="num">On site</th><th class="num">Revenue</th><th class="num">Callbacks</th><th class="num">Review asked</th><th class="num">Leads</th><th class="num">Walk-arounds</th></tr></thead><tbody>
+        ${per.map(p => `<tr><td>${esc(p.e.name)}</td><td class="num">${p.days}</td><td class="num">${T.hrs(p.e.minutes)}</td><td class="num">${p.jobs}</td><td class="num">${(p.jobs / Math.max(1, p.days)).toFixed(1)}</td><td class="num">${T.hrs(p.avg)} h</td><td class="num">${pct(p.onsite)}</td><td class="num">${money(p.rev)}</td><td class="num">${p.cb}</td><td class="num">${pct(p.reviews)}</td><td class="num">${p.leads}</td><td class="num">${p.preTrip}/${p.days}</td></tr>`).join('')}</tbody></table></div>
+      <h2>Revenue by technician</h2>${bars(per.map(p => [p.e.name, p.rev]), money)}
+      <h2>Vehicles</h2><table class="t"><thead><tr><th>Vehicle</th><th class="num">Days</th><th class="num">Km</th><th class="num">Fuel</th><th class="num">L/100 km</th><th>Reported problems</th></tr></thead><tbody>
+        ${Object.entries(vehicles).map(([u, v]) => `<tr><td>${esc(u)}</td><td class="num">${v.days}</td><td class="num">${v.km.toLocaleString()}</td><td class="num">${money(v.fuel)}</td><td class="num">${v.litres && v.km ? (v.litres / v.km * 100).toFixed(1) : '—'}</td><td class="small">${esc(v.issues.join('; '))}</td></tr>`).join('')}</tbody></table>
+      <h2>Parts used (for restocking)</h2><table class="t"><thead><tr><th>Part</th><th class="num">Used</th></tr></thead><tbody>${Object.entries(parts).sort((a, b) => b[1] - a[1]).map(([k, q]) => `<tr><td>${esc(k)}</td><td class="num">${q}</td></tr>`).join('')}</tbody></table>
+      ${notes('lowStock') ? `<h2>Reported running low</h2><table class="t"><tbody>${notes('lowStock')}</tbody></table>` : ''}
+      ${notes('equipment') ? `<h2>Equipment needing repair</h2><table class="t"><tbody>${notes('equipment')}</tbody></table>` : ''}
+      ${notes('safety') ? `<h2>Safety: injuries, near misses, damage</h2><table class="t"><tbody>${notes('safety')}</tbody></table><p class="small">Check whether any of these must be reported to your workers' compensation board or to OHS.</p>` : ''}
+      <h2>Callbacks and open jobs</h2><table class="t"><tbody>${t.jb.filter(j => j.j.status !== 'Completed' && j.j.status !== 'Quote given').map(j => `<tr><td>${T.niceDate(j.date)}</td><td>${esc(j.j.customer)}<br><span class="small">${esc(j.j.address)}</span></td><td>${esc(j.j.status)}</td><td class="small">${esc(j.j.workDone)}</td><td>${esc(j.emp)}</td></tr>`).join('') || '<tr><td class="muted">None.</td></tr>'}</tbody></table>
+      <h2>Paperwork</h2><p>${late.length} of ${recs.length} reports were sent the day after or later. ${flags.length} items flagged on reports (missing times, missing photos, no breaks, odometer gaps).</p>
+      ${flags.length ? `<table class="t"><tbody>${flags.slice(0, 40).map(f => `<tr><td>${T.niceDate(f.rec.report.date)}</td><td>${esc(f.rec.report.employee.name)}</td><td>${esc(f.msg)}</td></tr>`).join('')}</tbody></table>` : ''}`;
+  }
+
+  function accountantReport(recs) {
+    const t = totals(recs), c = O.setup.company;
+    const cats = {}; t.ex.forEach(e => { const k = cats[e.r.category] = cats[e.r.category] || { n: 0, total: 0, tax: 0 }; k.n++; k.total += e.total; k.tax += e.tax; });
+    const paidWith = {}; t.ex.forEach(e => { paidWith[e.r.paidWith] = (paidWith[e.r.paidWith] || 0) + e.total; });
+    const methods = {}; t.jb.forEach(j => { const m = (j.j.collected || {}).method || 'Unknown'; const x = methods[m] = methods[m] || { n: 0, amt: 0 }; x.n++; x.amt += j.collected; });
+    const owed = t.ts.filter(e => e.reimburse || e.mileage);
+    const nophoto = t.ex.filter(e => !e.r.photo);
+    return head('Bookkeeping pack', 'the accountant') + notApproved(recs) + `
+      <p>From the employees' daily reports. Every receipt has the photo the employee took; the <b>Receipt book</b> report prints them all. CSV files of every table are on the buttons above.</p>
+      <h2>1. Payroll hours</h2><table class="t"><thead><tr><th>Employee</th><th class="num">Regular h</th><th class="num">Overtime h</th><th class="num">Rate</th><th class="num">Est. gross</th></tr></thead><tbody>
+        ${t.ts.map(e => `<tr><td>${esc(e.name)}</td><td class="num">${T.hrs(e.reg)}</td><td class="num">${T.hrs(e.ot)}</td><td class="num">${e.rate ? money(e.rate) : '—'}</td><td class="num">${money(e.gross)}</td></tr>`).join('')}
+        <tr class="sum"><td>Total</td><td class="num">${T.hrs(t.minutes - t.ot)}</td><td class="num">${T.hrs(t.ot)}</td><td></td><td class="num">${money(t.wages)}</td></tr></tbody></table>
+      <p class="small">Overtime: over ${c.otDaily} h/day or ${c.otWeekly} h/week, whichever is greater, at 1.5×. Gross is before vacation pay, stat holiday pay and deductions.</p>
+      <h2>2. Owed to employees (not payroll)</h2>${owed.length ? `<table class="t"><thead><tr><th>Employee</th><th class="num">Receipts they paid</th><th class="num">Mileage (personal vehicle)</th><th class="num">Total to repay</th></tr></thead><tbody>
+        ${owed.map(e => `<tr><td>${esc(e.name)}</td><td class="num">${money(e.reimburse)}</td><td class="num">${e.mileage ? money(e.mileage) + ` <span class="small">(${e.personalKm} km × ${money(T.num(c.mileageRate))})</span>` : '—'}</td><td class="num">${money(e.reimburse + e.mileage)}</td></tr>`).join('')}</tbody></table>` : '<p>Nothing owed.</p>'}
+      <h2>3. Expenses by category</h2><table class="t"><thead><tr><th>Category</th><th class="num">Receipts</th><th class="num">Before ${tax()}</th><th class="num">${tax()} (ITC)</th><th class="num">Total</th></tr></thead><tbody>
+        ${Object.entries(cats).sort((a, b) => b[1].total - a[1].total).map(([k, v]) => `<tr><td>${esc(k)}</td><td class="num">${v.n}</td><td class="num">${money(v.total - v.tax)}</td><td class="num">${money(v.tax)}</td><td class="num">${money(v.total)}</td></tr>`).join('')}
+        <tr class="sum"><td>Total</td><td class="num">${t.ex.length}</td><td class="num">${money(t.expenses - t.expTax)}</td><td class="num">${money(t.expTax)}</td><td class="num">${money(t.expenses)}</td></tr></tbody></table>
+      <p class="small">${tax()} is what the employee entered or, where left blank, ${c.taxRate}% backed out of the total. Check against the receipt photo before claiming input tax credits.</p>
+      <h2>4. How expenses were paid</h2><table class="t"><tbody>${Object.entries(paidWith).map(([k, v]) => `<tr><td>${esc(k)}</td><td class="num">${money(v)}</td></tr>`).join('')}</tbody></table>
+      <p class="small">Company card amounts should match the card statement; use these to reconcile.</p>
+      <h2>5. Money collected in the field</h2><table class="t"><thead><tr><th>Method</th><th class="num">Jobs</th><th class="num">Amount</th></tr></thead><tbody>
+        ${Object.entries(methods).map(([k, v]) => `<tr><td>${esc(k)}</td><td class="num">${v.n}</td><td class="num">${money(v.amt)}</td></tr>`).join('')}
+        <tr class="sum"><td>Total collected</td><td class="num">${t.jobs}</td><td class="num">${money(t.collected)}</td></tr></tbody></table>
+      <p>Job revenue recorded: <b>${money(t.revenue)}</b>; not collected on site: <b>${money(t.owing)}</b> (should appear as invoices / receivables). Cash and cheques should match deposits.</p>
+      <h2>6. Mileage log</h2><p>${t.km.toLocaleString()} km recorded in the period, from odometer readings on each day report (CSV has every trip day).</p>
+      ${nophoto.length ? `<h2>7. Receipts with no photo (${nophoto.length})</h2><table class="t"><tbody>${nophoto.map(e => `<tr><td>${T.niceDate(e.date)}</td><td>${esc(e.emp)}</td><td>${esc(e.r.vendor)}</td><td>${esc(e.r.category)}</td><td class="num">${money(e.total)}</td></tr>`).join('')}</tbody></table>` : ''}`;
+  }
+
+  function receiptBook(recs) {
+    const ex = expenses(recs);
+    return head('Receipt book', 'the accountant') + `<p>${ex.length} receipts, ${money(ex.reduce((a, e) => a + e.total, 0))} in total. Print with "Save as PDF" to send.</p>
+      <div class="rcpt" style="grid-template-columns:repeat(3,1fr)">${ex.map((e, i) => `<figure style="break-inside:avoid">${e.r.photo ? `<img src="${e.r.photo}" style="height:auto;max-height:260px;object-fit:contain;background:#fff" alt="Receipt">` : '<div style="height:120px;display:grid;place-items:center;background:#f3f3f3">No photo</div>'}
+        <figcaption><b>#${i + 1} ${esc(e.r.vendor)}</b> ${money(e.total)}<br>${T.niceDate(e.date)} · ${esc(e.emp)}<br>${esc(e.r.category)} · ${tax()} ${money(e.tax)}<br>${esc(e.r.paidWith)}${e.job ? '<br>Job: ' + esc(e.job.customer) : ''}</figcaption></figure>`).join('')}</div>`;
+  }
+
+  /* ---- CSV ---- */
+  function exportCsv(what) {
+    const recs = inRange(), name = `${T.slug(O.setup.company.name)}_${what}_${O.from}_to_${O.to}.csv`;
+    let rows;
+    if (what === 'payroll') {
+      rows = [['Employee', 'Days', 'Regular hours', 'Overtime hours', 'Rate', 'Est gross wages', 'Receipts to repay', 'Personal km', 'Mileage allowance']];
+      timesheets(recs).forEach(e => rows.push([e.name, e.recs.length, T.hrs(e.reg), T.hrs(e.ot), e.rate, e.gross.toFixed(2), e.reimburse.toFixed(2), e.personalKm, e.mileage.toFixed(2)]));
+    } else if (what === 'time') {
+      rows = [['Date', 'Employee', 'Start', 'Finish', 'Break minutes', 'Paid hours', 'Jobs', 'Vehicle', 'Odometer start', 'Odometer end', 'Km', 'Status']];
+      recs.forEach(x => { const r = x.report; rows.push([r.date, r.employee.name, r.shift.clockIn, r.shift.clockOut, T.breakMinutes(r), T.hrs(T.dayMinutes(r)), r.jobs.length, r.vehicle.unit, r.vehicle.odoStart, r.vehicle.odoEnd, T.km(r), x.status]); });
+    } else if (what === 'expenses') {
+      rows = [['Date', 'Employee', 'Vendor', 'Category', 'Paid with', 'Before tax', tax(), 'Total', 'Litres', 'Job invoice', 'Job customer', 'Photo', 'Note']];
+      expenses(recs).forEach(e => rows.push([e.date, e.emp, e.r.vendor, e.r.category, e.r.paidWith, (e.total - e.tax).toFixed(2), e.tax.toFixed(2), e.total.toFixed(2), e.r.litres || '', e.job ? e.job.invoiceNo : '', e.job ? e.job.customer : '', e.r.photo ? 'yes' : 'no', e.r.note || '']));
+    } else if (what === 'jobs') {
+      rows = [['Date', 'Tech', 'Invoice', 'Customer', 'Address', 'Type', 'Arrive', 'Leave', 'Hours', 'Result', 'Revenue', 'Collected', 'Method', 'Owing', 'Parts', 'Parts cost', 'Labour cost', 'Other job costs', 'Margin', 'Lead', 'Review asked']];
+      jobs(recs).forEach(r => rows.push([r.date, r.emp, r.j.invoiceNo, r.j.customer, r.j.address, r.j.type, r.j.arrive, r.j.leave, T.hrs(r.mins), r.j.status, r.revenue.toFixed(2), r.collected.toFixed(2), (r.j.collected || {}).method, r.owing.toFixed(2), (r.j.parts || []).map(p => p.qty + ' x ' + p.name).join('; '), r.parts.toFixed(2), r.labour.toFixed(2), r.other.toFixed(2), r.margin.toFixed(2), r.j.lead, r.j.reviewAsked ? 'yes' : 'no']));
+    } else if (what === 'collections') {
+      rows = [['Date', 'Tech', 'Invoice', 'Customer', 'Job total', 'Collected', 'Method', 'Owing']];
+      jobs(recs).forEach(r => rows.push([r.date, r.emp, r.j.invoiceNo, r.j.customer, r.revenue.toFixed(2), r.collected.toFixed(2), (r.j.collected || {}).method, r.owing.toFixed(2)]));
+    }
+    T.download(name, '﻿' + T.csv(rows), 'text/csv');
+  }
+
+  /* ---- SETUP ---- */
+  function renderSetup() {
+    const s = O.setup, c = s.company;
+    const f = (k, label, type, note) => `<label class="fld"><span>${label}</span><input data-co="${k}" type="${type || 'text'}" value="${esc(c[k])}">${note ? `<small class="small">${note}</small>` : ''}</label>`;
+    const crewUrl = c.crewUrl || (location.protocol.startsWith('http') ? new URL('crew.html', location.href).href : '');
+    $('#panel-setup').innerHTML = `
+      <div class="card"><h2>Send the setup to the crew's phones</h2>
+        <p>The phones get the company name, the manager's contact, the employee names, vehicles, job types, expense categories and the parts list. <b>Pay rates stay on this computer.</b></p>
+        <div class="row"><label class="fld grow"><span>Web address of the crew app</span><input data-co="crewUrl" value="${esc(crewUrl)}" placeholder="https://yourcompany.github.io/…/crew.html"></label>
+          <button class="btn" data-act="copyLink">Copy setup link</button><button class="btn btn-q" data-act="dlSetup">Download setup file</button></div>
+        <p class="small">Text or email the link to each employee. Opening it on their phone loads the setup. If the crew app is not on the web yet, send the setup file instead and they load it from Settings.</p></div>
+      <div class="cols">
+        <div class="card stack"><h2>Company</h2>
+          ${f('name', 'Company name')}
+          <div class="grid2">${f('managerName', 'Reports go to (name)')}${f('managerEmail', 'Manager email', 'email')}</div>
+          <div class="grid3">${f('taxLabel', 'Sales tax name')}${f('taxRate', 'Tax rate %', 'number')}${f('mileageRate', 'Mileage $/km', 'number', 'Check this year\'s CRA rate')}</div>
+          <div class="grid3">${f('otDaily', 'Overtime after h/day', 'number')}${f('otWeekly', 'Overtime after h/week', 'number')}${f('burdenPct', 'Employer costs on wages %', 'number', 'CPP, EI, WCB, vacation pay')}</div>
+          <div class="grid3"><label class="fld"><span>Week starts</span><select data-co="weekStart">${['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'].map((d, i) => `<option value="${i}" ${+c.weekStart === i ? 'selected' : ''}>${d}</option>`).join('')}</select></label>
+            ${f('payPeriodDays', 'Pay period length (days)', 'number')}${f('payPeriodAnchor', 'A pay period start date', 'date')}</div>
+          <p class="small">Defaults follow Alberta: 8 h/day or 44 h/week overtime and 5% GST. Change them for another province or state.</p>
+        </div>
+        <div class="card"><h2>Employees</h2>
+          <table class="t"><thead><tr><th>Name</th><th>Role</th><th>Pay $/h</th><th>Active</th><th></th></tr></thead><tbody>
+          ${s.employees.map((e, i) => `<tr><td><input data-emp="${i}" data-k="name" value="${esc(e.name)}"></td><td><input data-emp="${i}" data-k="role" value="${esc(e.role || '')}"></td><td><input data-emp="${i}" data-k="payRate" type="number" step="0.25" style="width:90px" value="${esc(e.payRate || '')}"></td><td><input type="checkbox" data-emp="${i}" data-k="active" ${e.active !== false ? 'checked' : ''}></td><td><button class="btn btn-q btn-sm" data-act="delEmp" data-i="${i}">✕</button></td></tr>`).join('')}
+          </tbody></table><button class="btn btn-q btn-sm" style="margin-top:8px" data-act="addEmpRow">+ Add employee</button></div>
+      </div>
+      <div class="card"><h2>Parts and materials list</h2><p class="small">The phones offer these names so spelling stays consistent. Cost is what you pay; it is used for job costing.</p>
+        <div class="tscroll"><table class="t"><thead><tr><th>Code</th><th>Name</th><th>Unit</th><th>Your cost</th><th>Sell price</th><th></th></tr></thead><tbody>
+        ${s.parts.map((p, i) => `<tr><td><input data-part="${i}" data-k="sku" value="${esc(p.sku)}" style="width:110px"></td><td><input data-part="${i}" data-k="name" value="${esc(p.name)}"></td><td><input data-part="${i}" data-k="unit" value="${esc(p.unit || '')}" style="width:70px"></td><td><input data-part="${i}" data-k="cost" type="number" step="0.01" value="${esc(p.cost)}" style="width:100px"></td><td><input data-part="${i}" data-k="price" type="number" step="0.01" value="${esc(p.price)}" style="width:100px"></td><td><button class="btn btn-q btn-sm" data-act="delPartRow" data-i="${i}">✕</button></td></tr>`).join('')}
+        </tbody></table></div><button class="btn btn-q btn-sm" style="margin-top:8px" data-act="addPartRow">+ Add part</button></div>
+      <div class="card"><h2>Lists on the phone</h2><p class="small">One per line.</p><div class="grid3">
+        ${[['vehicles', 'Vehicles'], ['jobTypes', 'Types of job'], ['categories', 'Expense categories'], ['paidWith', 'Ways to pay for a receipt'], ['payMethods', 'Ways a customer pays']].map(([k, l]) => `<label class="fld"><span>${l}</span><textarea data-list="${k}" rows="7">${esc(s[k].join('\n'))}</textarea></label>`).join('')}
+      </div><p class="small">Keep the words "own money" in the way an employee pays out of pocket: that is how the app knows to repay them. Keep "Fuel" as a category name to get litres and L/100 km.</p></div>`;
+  }
+
+  /* ---- BACKUP ---- */
+  function renderBackup() {
+    $('#panel-backup').innerHTML = `
+      <div class="cols">
+        <div class="card stack"><h2>Backup</h2><p>One file with the setup and every day report, photos included. Keep a copy somewhere other than this computer.</p>
+          <button class="btn" data-act="backup">Download backup</button>
+          <label class="btn btn-q photo-btn">Restore from a backup…<input type="file" id="restoreIn" accept=".json,application/json"></label>
+          <p class="small">${O.days.length} day reports stored.</p></div>
+        <div class="card stack"><h2>Demo data</h2><p>Loads a made-up furnace and duct company with four employees and three weeks of day reports, so you can see every screen and report before the crew starts. <b>It replaces what is here now.</b></p>
+          <button class="btn btn-o" data-act="demo">Load demo company</button>
+          <h3 style="margin-top:16px">Start fresh</h3><p class="small">Deletes every day report. The setup stays.</p>
+          <button class="btn btn-bad" data-act="wipe">Delete all day reports</button></div>
+      </div>`;
+  }
+  async function restore(data) {
+    if (data.setup) { O.setup = mergeSetup(data.setup); saveSetup(); }
+    await db.clear('days');
+    O.days = [];
+    for (const rec of data.days || []) { await db.put('days', rec.key, rec); O.days.push(rec); }
+    applyPreset(); render();
+  }
+
+  /* ---------------- modal ---------------- */
+  function openModal(html) { $('#modalIn').innerHTML = html; $('#modal').classList.add('on'); $('#modal').scrollTop = 0; }
+  function closeModal() { $('#modal').classList.remove('on'); }
+
+  /* ---------------- events ---------------- */
+  async function onClick(e) {
+    const b = e.target.closest('[data-act]'); if (!b) return;
+    const a = b.dataset.act, k = b.dataset.k;
+    switch (a) {
+      case 'tab': go(b.dataset.tab); break;
+      case 'open': openReport(k); break;
+      case 'closeModal': closeModal(); break;
+      case 'zoom': { const lb = $('#lightbox'); lb.querySelector('img').src = b.src; lb.classList.add('on'); break; }
+      case 'inboxShow': O.inboxShow = O.inboxShow === 'all' ? '' : 'all'; render(); break;
+      case 'setStatus': {
+        const x = O.days.find(y => y.key === k);
+        if (b.dataset.s === 'flagged') { const n = prompt('What is wrong with this report? (kept as a note)', x.note || ''); if (n == null) return; x.note = n; }
+        x.status = b.dataset.s; await db.put('days', k, x); closeModal(); render(); T.toast(b.dataset.s === 'approved' ? 'Approved' : 'Flagged'); break;
+      }
+      case 'approveClean': {
+        let n = 0;
+        for (const x of O.days.filter(y => y.status === 'new' && !T.checkDay(y.report).some(f => f.lvl !== 'info'))) { x.status = 'approved'; await db.put('days', x.key, x); n++; }
+        render(); T.toast(n + ' approved. Reports with problems are left for you to open.'); break;
+      }
+      case 'addEmp': { const x = O.days.find(y => y.key === k); O.setup.employees.push({ id: x.report.employee.id || 'e-' + T.uid(), name: x.report.employee.name, role: '', payRate: '', active: true }); saveSetup(); closeModal(); go('setup'); T.toast('Added. Enter their pay rate.'); break; }
+      case 'dlReport': { const x = O.days.find(y => y.key === k); T.download(`Tally_${T.slug(x.report.employee.name)}_${x.report.date}.json`, JSON.stringify(x.report)); break; }
+      case 'delReport': if (confirm('Delete this day report? This cannot be undone.')) { await db.del('days', k); O.days = O.days.filter(y => y.key !== k); closeModal(); render(); } break;
+      case 'csv': exportCsv(b.dataset.what); break;
+      case 'printPanel': { const p = $('#panel-' + b.dataset.p); p.classList.add('printing'); window.print(); setTimeout(() => p.classList.remove('printing'), 1500); break; }
+      case 'addEmpRow': O.setup.employees.push({ id: 'e-' + T.uid(), name: '', role: '', payRate: '', active: true }); saveSetup(); render(); break;
+      case 'delEmp': if (confirm('Remove ' + (O.setup.employees[+b.dataset.i].name || 'this employee') + '? Their past reports stay, but lose their pay rate. Untick Active instead to keep it.')) { O.setup.employees.splice(+b.dataset.i, 1); saveSetup(); render(); } break;
+      case 'addPartRow': O.setup.parts.push({ sku: '', name: '', unit: 'ea', cost: '', price: '' }); saveSetup(); render(); break;
+      case 'delPartRow': O.setup.parts.splice(+b.dataset.i, 1); saveSetup(); render(); break;
+      case 'dlSetup': T.download(`Tally-setup_${T.slug(O.setup.company.name)}.json`, JSON.stringify(T.decodeSetup(T.encodeSetup(O.setup)))); break;
+      case 'copyLink': {
+        const base = $('[data-co=crewUrl]').value.trim();
+        if (!/^https?:\/\//.test(base)) { T.toast('Put the crew app on the web first, or send the setup file.'); return; }
+        const link = base.split('#')[0] + '#setup=' + T.encodeSetup(O.setup);
+        try { await navigator.clipboard.writeText(link); T.toast('Link copied. Paste it into a text or email to each employee.'); } catch (_) { prompt('Copy this link:', link); }
+        break;
+      }
+      case 'backup': T.download(`Tally-backup_${T.slug(O.setup.company.name)}_${T.today()}.json`, JSON.stringify({ kind: 'tally-backup', v: T.FORMAT, savedAt: new Date().toISOString(), setup: O.setup, days: O.days })); break;
+      case 'demo': {
+        if (O.days.length && !confirm('Replace the current setup and all ' + O.days.length + ' day reports with the demo?')) return;
+        const setup = T.demoSetup(), days = T.demoDays(setup, T.today());
+        days.forEach(d => d.receipts.forEach(r => { if (r.photo === 'demo') r.photo = T.demoReceiptImage(r, d.date); }));
+        O.setup = setup; saveSetup();
+        await db.clear('days'); O.days = [];
+        for (const d of days) {
+          const rec = { key: recKey(d), report: d, status: d.date < T.addDays(T.today(), -3) && !T.checkDay(d).some(f => f.lvl !== 'info') ? 'approved' : 'new', note: '', importedAt: new Date().toISOString() };
+          await db.put('days', rec.key, rec); O.days.push(rec);
+        }
+        O.preset = 'all'; applyPreset(); go('overview'); T.toast('Demo loaded: ' + days.length + ' day reports'); break;
+      }
+      case 'wipe': if (confirm('Delete all ' + O.days.length + ' day reports? Download a backup first if you might need them.')) { await db.clear('days'); O.days = []; render(); } break;
+    }
+  }
+
+  async function onChange(e) {
+    const el = e.target;
+    if (el.id === 'fileIn') { importFiles(el.files); return; }
+    if (el.id === 'restoreIn' && el.files[0]) {
+      try { const data = JSON.parse(await T.readFile(el.files[0])); if (data.kind !== 'tally-backup') throw 0; if (confirm('Replace everything here with this backup (' + (data.days || []).length + ' day reports)?')) { await restore(data); T.toast('Backup restored'); } }
+      catch (_) { T.toast('That is not a Tally backup file.'); }
+      return;
+    }
+    if (el.id === 'reportSel') { O.report = el.value; render(); return; }
+    if (el.id === 'expCat') { O.expCat = el.value; render(); return; }
+    if (el.id === 'jobSort') { O.jobSort = el.value; render(); return; }
+    const s = O.setup;
+    if (el.dataset.co) { const k = el.dataset.co; s.company[k] = el.type === 'number' || k === 'weekStart' ? T.num(el.value) : el.value.trim(); saveSetup(); if (/payPeriod|weekStart/.test(k)) applyPreset(); T.toast('Saved'); return; }
+    if (el.dataset.emp != null) { const x = s.employees[+el.dataset.emp]; x[el.dataset.k] = el.type === 'checkbox' ? el.checked : el.dataset.k === 'payRate' ? T.num(el.value) : el.value.trim(); saveSetup(); T.toast('Saved'); return; }
+    if (el.dataset.part != null) { const x = s.parts[+el.dataset.part]; x[el.dataset.k] = el.type === 'number' ? T.num(el.value) : el.value.trim(); saveSetup(); T.toast('Saved'); return; }
+    if (el.dataset.list) { s[el.dataset.list] = el.value.split('\n').map(v => v.trim()).filter(Boolean); saveSetup(); T.toast('Saved'); }
+  }
+
+  init();
+})();
+
+</script>
+</body>
+</html>

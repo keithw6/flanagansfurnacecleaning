@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="en-CA">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tally Office: crew reports, payroll, expenses and job costing</title>
+<meta name="description" content="Collects the daily reports from Tally Crew phones and turns them into timesheets, an expense ledger, job costing, and reports for the accountant, the general manager and the owner.">
+<meta name="robots" content="noindex, nofollow">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="css/app.css">
+</head>
+<body class="office">
+
+<header class="hdr">
+  <div class="hdr-in">
+    <div class="logo">Tally Office<span id="coName">My Company</span></div>
+    <nav class="tabs" role="tablist" aria-label="Sections">
+      <button class="tab" role="tab" aria-selected="true" data-panel="inbox">Inbox</button>
+      <button class="tab" role="tab" aria-selected="false" data-panel="overview">Overview</button>
+      <button class="tab" role="tab" aria-selected="false" data-panel="time">Timesheets</button>
+      <button class="tab" role="tab" aria-selected="false" data-panel="expenses">Expenses</button>
+      <button class="tab" role="tab" aria-selected="false" data-panel="jobs">Jobs</button>
+      <button class="tab" role="tab" aria-selected="false" data-panel="reports">Reports</button>
+      <button class="tab" role="tab" aria-selected="false" data-panel="setup">Setup</button>
+      <button class="tab" role="tab" aria-selected="false" data-panel="backup">Backup</button>
+    </nav>
+  </div>
+</header>
+
+<main>
+  <div class="toolbar no-print hide" id="rangeBar">
+    <label class="fld"><span>Period</span>
+      <select id="preset">
+        <option value="thisWeek">This week</option>
+        <option value="lastWeek">Last week</option>
+        <option value="payPeriod">Current pay period</option>
+        <option value="lastPayPeriod">Last pay period</option>
+        <option value="thisMonth">This month</option>
+        <option value="lastMonth">Last month</option>
+        <option value="ytd">Year to date</option>
+        <option value="all">Everything</option>
+        <option value="custom">Custom dates</option>
+      </select></label>
+    <label class="fld"><span>From</span><input type="date" id="from"></label>
+    <label class="fld"><span>To</span><input type="date" id="to"></label>
+    <label class="fld"><span>Employee</span><select id="empFilter"><option value="">Everyone</option></select></label>
+    <label class="fld"><span>Include</span><select id="statusFilter"><option value="all">All reports</option><option value="approved">Approved only</option></select></label>
+    <div class="grow"></div>
+    <span class="small" id="rangeNote"></span>
+  </div>
+
+  <section class="panel on" id="panel-inbox"></section>
+  <section class="panel" id="panel-overview"></section>
+  <section class="panel" id="panel-time"></section>
+  <section class="panel" id="panel-expenses"></section>
+  <section class="panel" id="panel-jobs"></section>
+  <section class="panel" id="panel-reports"></section>
+  <section class="panel" id="panel-setup"></section>
+  <section class="panel" id="panel-backup"></section>
+</main>
+
+<footer class="foot no-print">Tally Office keeps everything in this browser on this computer. Nothing is uploaded. Export a backup from the Backup tab every week.</footer>
+
+<div class="modal" id="modal" role="dialog" aria-modal="true"><div class="in" id="modalIn"></div></div>
+<div class="lightbox" id="lightbox"><img alt="Receipt"></div>
+
+<script src="js/common.js"></script>
+<script src="js/demo.js"></script>
+<script src="js/office.js"></script>
+</body>
+</html>

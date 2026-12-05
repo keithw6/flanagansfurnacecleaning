@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="en-CA">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Tally Crew: daily time, jobs and receipts</title>
+<meta name="description" content="Daily employee log for the phone: start and finish time, each job, parts used, receipts with photos. Sends one end-of-day report to the manager.">
+<meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#1f4f7a">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Tally Crew">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon.svg">
+<link rel="stylesheet" href="css/app.css">
+</head>
+<body class="crew">
+
+<header class="top">
+  <div class="who"><b id="topName">Tally Crew</b><small id="topSub"></small></div>
+  <button class="gear" id="gearBtn" aria-label="Settings">⚙</button>
+</header>
+
+<main>
+  <section class="panel on" id="p-today"></section>
+  <section class="panel" id="p-jobs"></section>
+  <section class="panel" id="p-receipts"></section>
+  <section class="panel" id="p-send"></section>
+</main>
+
+<nav class="nav" role="tablist" aria-label="Sections">
+  <button role="tab" aria-selected="true" data-tab="today"><i>⏱</i>Today</button>
+  <button role="tab" aria-selected="false" data-tab="jobs"><i>🔧</i>Jobs<span class="badge hide" id="bJobs"></span></button>
+  <button role="tab" aria-selected="false" data-tab="receipts"><i>🧾</i>Receipts<span class="badge hide" id="bRcpt"></span></button>
+  <button role="tab" aria-selected="false" data-tab="send"><i>📤</i>Send</button>
+</nav>
+
+<div class="sheet" id="sheet" aria-modal="true" role="dialog"><div class="in" id="sheetIn"></div></div>
+
+<script src="js/common.js"></script>
+<script src="js/crew.js"></script>
+</body>
+</html>

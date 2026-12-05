@@ -11,6 +11,7 @@ Local SEO site for Flanagan's Furnace & Duct Cleaning Service, Calgary. 35 pages
 /_src/pages/*.html       one content file per page, with a meta block on top
 /_preview/               local preview zips, gitignored, not published
 /tools/20-year-test/     standalone calculator app, not part of the site build
+/tools/tally/            crew phone app + office PC app for daily reports
 ```
 
 Every root `.html` file is generated. Edit `_src/pages/` instead and rebuild:
@@ -65,3 +66,12 @@ self-contained, has no build step and no dependencies, and is deliberately outsi
 `_src/build.ps1` — that generator exists to keep NAP schema identical across 35 SEO
 pages and has nothing to offer an interactive app. It is not linked from the site
 and carries `noindex, nofollow`. See `tools/20-year-test/README.md`.
+
+## tools/tally
+
+Tally: a phone app for the crew's daily log (hours, jobs, parts, receipts with
+photos), sent as one file a day to the manager, and a PC app that turns those
+files into timesheets with overtime, an expense ledger with GST, job costing, and
+reports for the accountant, general manager and owner. No server, no build step;
+not linked from the site, `noindex, nofollow`. See `tools/tally/README.md` and
+`tools/tally/MEETING-BRIEF.md`.
