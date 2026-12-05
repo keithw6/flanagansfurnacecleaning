@@ -1,4 +1,4 @@
-# Rosa's appointment reminders for tomorrow: drafts for Keith to approve
+# Rosa's appointment reminders for tomorrow, and payment reminders: drafts for Keith to approve
 
 Two parts, because the task that can read ServiceMonster has no Gmail, and the task with
 Gmail can't reach ServiceMonster. They meet in the arcade's records (`rosa/reminders`).
@@ -15,13 +15,23 @@ Gmail can't reach ServiceMonster. They meet in the arcade's records (`rosa/remin
    call, skipped}` from rosa-out/reminders.json (`call` = residential customers with no email
    address or "Do not email": Keith calls or texts them instead) (with the drops). Nothing else. No push unless
    something failed (the Mail room pushes).
+5. PAYMENT REMINDERS (homeowners whose invoice still shows unpaid). Get `penny/marks`, save it
+   as marks.json (else `{"jobs":{}}`), and `rosa/payreminders`, save it as payhist.json (else
+   `{"sent":[]}`). Run `node tools/rosa/payments.mjs --commercial=accounts.json --marks=marks.json
+   --history=payhist.json --out=rosa-out` (ServiceMonster read only). Set `rosa/payreminders`
+   `pending` = `{date, builtAt: now, send, call, old}` from rosa-out/payments.json, keeping its
+   `sent` list as it is (pin if_version; create `{"sent":[]}` first if the doc doesn't exist).
+   The script already applies Keith's rules: homeowners only (never Jayman or commercial
+   accounts on billing), first reminder 3 days after the job, then every 7 days, at most 3;
+   no email or 3 reminders done = call list; over 60 days = listed for Keith, never emailed.
 
 ## Part 2: DRAFTS (2:05 PM, "Rosa · Mail room", Gmail side)
 
 1. Get `rosa/reminders`. If there is no `pending`, or `pending.builtAt` isn't from today,
    push Keith "Rosa: today's reminder list wasn't built (the 1:52 PM task didn't run or
    failed)." and stop. If `pending.send`, `pending.ask` and `pending.call` are all
-   empty, push "Rosa: no residential reminders for tomorrow." then clear `pending` and stop.
+   empty, say "no residential reminders for tomorrow" in the push, clear `pending`, and go on to
+   Part 3 (payment reminders).
    If only `pending.call` has rows, skip to step 4 (nothing to draft) and do the CALL part of
    step 5.
 2. For each row in `pending.send`: create a Gmail DRAFT (create_draft) to that row's email
@@ -51,6 +61,25 @@ Gmail can't reach ServiceMonster. They meet in the arcade's records (`rosa/remin
    NEW message with send_message (to, subject, body, htmlBody exactly as in the draft; do
    NOT pass draftId), so it goes from keith@homeprosgroup.com. Then tell Keith the drafts
    can be deleted (never delete them yourself) and say what went out.
+
+## Part 3: PAYMENT REMINDER DRAFTS (same Mail room run, after Part 2)
+
+1. Get `rosa/payreminders`. If `pending` isn't from today, say "payment list wasn't built today"
+   in the push and stop this part. If `send`, `call` and `old` are all empty, say nothing about it.
+2. For each row in `pending.send`: create a Gmail DRAFT to the row's email with the wording in
+   `tools/rosa/PAYMENT-REMINDER.md` for `reminder` 1, 2 or 3 (subject, `body`, `htmlBody`), one
+   line per invoice (invoice number = WO, the date it was done, the balance owing), e-transfer to
+   keith@homeprosgroup.com. Never send it.
+3. Update `rosa/payreminders` (pin if_version): for each drafted row add one `sent` entry per
+   invoice {wo, accountID, name, at: now, n: the row's reminder number, drafted: true} (never the
+   email address), keep the last 180 days, set `toCall` = `pending.call` and `old` = `pending.old`,
+   and remove `pending`.
+4. Add to the push: "[n] payment reminder drafts ([names, $ owing])" and, when there are any,
+   "[m] to call about payment ([names])" and "[k] unpaid over 60 days on my desk". In this session
+   list each draft (name, invoices, $ owing, reminder 1/2/3), the call list with phone numbers,
+   and the over-60-day list, so Keith can decide.
+5. Sending works like the appointment reminders: only when Keith says so in this session, as a
+   NEW message with send_message from keith@homeprosgroup.com (not by draftId).
 
 Never send to customers unless Keith says so in this session, and never draft for Jayman, builders or anyone skipped.
 ServiceMonster is read only. Never delete or trash mail.
