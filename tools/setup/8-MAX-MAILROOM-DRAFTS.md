@@ -6,8 +6,8 @@ How it works now:
   emailed" notes in ServiceMonster for the ones you sent before.)
 - **6:03 PM:** your **Max · Mail room** task (Gmail) makes the **Gmail drafts** and pushes
   you "N thank-you drafts ready".
-- **You:** open Gmail → Drafts, read them, send the ones you approve (or reply
-  "send them" in Max's session).
+- **You:** open Gmail → Drafts, read them, and press Send on the ones you approve. Nobody
+  else ever sends them.
 
 No environment change needed: leave it on **Default**.
 

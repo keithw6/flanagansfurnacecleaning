@@ -1,3 +1,5 @@
+> **Superseded, do not use.** This older setup sent emails directly. Keith's rule: drafts only, he presses Send himself. Use the newer setup files (7 and 8).
+
 # Setup 1 of 2: Rosa's Mail room (sends tomorrow's appointment reminders)
 
 Rosa's 1:52 PM task looks up tomorrow's appointments in ServiceMonster, then starts

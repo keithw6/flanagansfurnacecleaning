@@ -1,3 +1,5 @@
+> **Superseded, do not use.** This older setup sent emails directly. Keith's rule: drafts only, he presses Send himself. Use the newer setup files (7 and 8).
+
 # Setup 2 of 2: Max's Mail room (drafts the thank-you and Google review emails)
 
 Max's 6:00 PM task finds today's residential jobs in ServiceMonster, then starts this

@@ -29,6 +29,7 @@
     const x = vkey(a.vendor), y = vkey(b.vendor);
     return !x || !y || x === y || x.startsWith(y.slice(0, 5)) || y.startsWith(x.slice(0, 5));
   }
+  const toKeithOnly = list => list.filter(Boolean).every(a => /^keith@homeprosgroup\.com$/i.test(String(a).trim()));
   async function read(id, col) {
     const db = await timeout(dbP, 10000);
     if (!db) return undefined;
@@ -205,10 +206,16 @@
       if (dl) { try { await dl.save({ filename, data: blob }); return true; } catch (e) { return false; } }
       try { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = filename; a.click(); return true; } catch (e) { return false; }
     },
-    /* A plain email through Keith's Gmail; mail to his own address is put in the inbox too. */
+    /* Keith's rule: nothing goes to anyone else unless he presses Send himself. Mail only to his own
+       address is sent (it's a report to him); anything to anyone else becomes a Gmail DRAFT he reviews
+       and sends. Resolves {ok, draft, url}. */
     async emailText({ to, subject, body }) {
       const mcp = await timeout(mcpP, 6000);
       if (!mcp) return { ok: false, error: 'unavailable' };
+      if (!toKeithOnly([to])) {
+        try { const r = await mcp.callTool('Gmail', 'create_draft', { to: [to], subject, body }); return { ok: true, draft: true, url: (r && r.payload && r.payload.viewUrl) || '' }; }
+        catch (e) { return { ok: false, error: (e && e.code) || 'upstream_error' }; }
+      }
       try {
         const r = await mcp.callTool('Gmail', 'send_message', { to: [to], subject, body });
         const id = r && r.payload && r.payload.id;
@@ -271,6 +278,7 @@
       try {
         const args = { to: [to], subject, body, attachments: files.map(f => ({ filename: f.filename, mimeType: f.mimeType, content: b64(f.bytes) })) };
         if (cc) args.cc = [cc];
+        if (!toKeithOnly([to, cc])) { const r = await mcp.callTool('Gmail', 'create_draft', args); return { ok: true, draft: true, url: (r && r.payload && r.payload.viewUrl) || '' }; }
         await mcp.callTool('Gmail', 'send_message', args);
         return { ok: true };
       } catch (e) { return { ok: false, error: (e && e.code) || 'upstream_error' }; }
