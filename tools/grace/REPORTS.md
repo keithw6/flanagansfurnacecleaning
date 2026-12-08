@@ -59,9 +59,12 @@ error or "can't" message is a **problem**: say which and why.
   Keith says it's done (then set its status "done" with doneAt). Grace can't send email or
   call anyone herself: she reminds Keith, and if the item is to contact someone she says
   whether a Gmail draft is ready for him to send.
-- `grace/cleared`: things Keith already dealt with while talking to Grace in the arcade
-  (`{items: [{key, text, how, at}]}`). Never list anything whose text matches an item there
-  (same task, even if worded a little differently): it's done.
+- `grace/cleared`: things Keith already dealt with, by talking to Grace or by tapping Done /
+  Not needed on her report (`{items: [{key, topic, text, how, at}]}`). It is FINAL. Never list
+  anything that is the same thing as an item there: same `topic`, or the same WO, PO, estimate,
+  invoice, person, company or email thread, however it's worded now. If unsure, leave it out.
+  Only bring it back if something genuinely NEW happened since it was cleared (a new email from
+  that person after the cleared date, a new invoice), and then say what's new.
 - `grace/orders`: orders Keith approved in Talk to Grace and the result of each (status sent,
   working, done, held, problem). In Needs you, list held/problem orders with their problems; in
   the evening report, list what the directors did today from done orders.
@@ -80,7 +83,7 @@ error or "can't" message is a **problem**: say which and why.
 3. **Overnight** (from last night's tasks): Max's review drafts (how many, approved or
    still waiting), Penny's brief (yesterday's jobs, revenue, paid; her questions).
 4. **Coming up this morning**: Rosa's Jayman run at 6:01, Eddie's email check at 7:12.
-5. **Needs you today**: one list, most important first: days not closed with Penny ("Close
+5. **Needs you today** (see "Keeping Needs you short and honest" below): one list, most important first: days not closed with Penny ("Close
    [Mon Nov 30] on Penny's desk: add the receipts or tap No receipts", one line listing them all),
    open `grace/notes` to-dos, Rosa's
    call-or-text list (`toCall`), Rosa's open Jayman questions,
@@ -103,10 +106,35 @@ error or "can't" message is a **problem**: say which and why.
 6. **Still to run tonight**: Max at 6:00 PM, Penny at 7:51 PM (their results are in
    tomorrow's morning report).
 
+## Keeping Needs you short and honest (Keith's rule: no 30-item lists of things already done)
+
+Build the list, then cut it down before saving:
+1. **Give every item a fixed `key`** for the thing itself, lowercase, no spaces: `wo-45917`,
+   `po-02245144`, `est-45996`, `inv-10299`, `note-<grace/notes id>`, `order-<grace/orders id>`,
+   `thread-<Gmail thread id>`, `person-<lastname-firstname>`, `company-<name>`, or `topic-<2-4 words>`.
+   Read yesterday's `grace/morning` and `grace/evening` first and REUSE the same key for the same
+   thing (the arcade remembers what Keith cleared by key). `since` = the date it first appeared
+   (copy it from yesterday's item).
+2. **Drop what's settled:** anything in `grace/cleared` (by key/topic or the same thing, see
+   above); `grace/notes` items with status done; anything a `grace/orders` order finished (done);
+   anything the records now show resolved (ServiceMonster shows it paid or complete, Rosa's inbox
+   has it booked, Eddie's report shows it replied, Penny's days are closed); anything Keith said in
+   a Talk to Grace order or note is handled.
+3. **Don't carry Eddie's leftovers forward blindly:** only list an email from `eddie/report` if
+   that report is from the last 24 hours and the thread still has no reply from Keith. Never list
+   something because an earlier report said "still not rechecked".
+4. **One line per thing:** merge items about the same person, job or company into one line.
+5. **At most 10 lines in `needsYou`**, most important first (money owed to Keith or due to CRA,
+   today's jobs, customers waiting, then admin). Everything else open goes in `alsoOpen` (same
+   `{key, text, since}` shape), shown folded on Grace's desk and as one line in the email:
+   "Also open: [n] smaller items on my desk." Items open more than 14 days with no change go to
+   `alsoOpen` unless they cost money or have a deadline this week.
+
 ## Deliver
 1. Save the report with ArtifactData to `grace/morning` or `grace/evening` (set; pin
    if_version when it exists): `{kind, date, generatedAt, headline, sections: [{title,
-   lines: [..]}], needsYou: [..], problems: [..], session: this session's link}`.
+   lines: [..]}], needsYou: [{key, text, since}], alsoOpen: [{key, text, since}], problems: [..],
+   session: this session's link}`.
 2. Email it to keith@homeprosgroup.com (send_message), subject as above, plain text with
    the same sections. Right after sending, add the labels INBOX and UNREAD to it
    (update_message_labels with the id send_message returned).

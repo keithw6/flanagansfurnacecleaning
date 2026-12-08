@@ -310,7 +310,7 @@
       return { ok: true };
     },
     async askLimits() { const s = await timeout(sampleP, 6000); if (!s || !s.limits) return null; try { return await s.limits(); } catch (e) { return null; } },
-    async graceReports() { const [m, e] = await Promise.all([read('morning', 'grace'), read('evening', 'grace')]); return { morning: m, evening: e }; },
+    async graceReports() { const [m, e, c] = await Promise.all([read('morning', 'grace'), read('evening', 'grace'), read('cleared', 'grace')]); return { morning: m, evening: e, cleared: c }; },
     async reportsSent() { return read('reports', 'penny'); },
     async markReportSent(month, info) {
       const db = await timeout(dbP, 6000);

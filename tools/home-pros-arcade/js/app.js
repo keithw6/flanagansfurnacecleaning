@@ -2561,7 +2561,7 @@ Accounts assistant, Home Pros Group`;
     const g = key => (d && d[key]) || null, eve = k.kind === 'evening';
     const rep = (eve ? g('grace/evening') : g('grace/morning')) || (eve ? g('grace/morning') : g('grace/evening'));
     const repDay = rep ? String(rep.date || rep.generatedAt || '').slice(0, 10) : '';
-    const steps = [], clr = new Set((((g('grace/cleared') || {}).items) || []).map(x => x.key)), kept = (pre, l) => (l || []).filter(t => !clr.has(pre + hkey(t)));
+    const steps = [], clr = new Set((((g('grace/cleared') || {}).items) || []).map(x => x.key)), kept = (pre, l) => (l || []).filter(t => !clr.has(needKey(pre, t))).map(itemText);
     const addQ = (id, qs, intro) => { if (qs.length) steps.push({ id, q: true, title: `${dirName(id)}'s questions for you`, lines: qs, numbered: true, sayList: [intro || `${dirName(id)} has ${plural(qs.length, 'question')} for you.`, ...qs.map((x, i) => `${qs.length > 1 ? `Number ${i + 1}: ` : ''}${x}`)] }); };
 
     // Grace opens
@@ -2708,10 +2708,12 @@ Accounts assistant, Home Pros Group`;
 
   /* ------------------------------------------------ Grace acts: clears Keith's list and gives the directors orders, from Talk to Grace */
   const hkey = t => { let h = 5381; for (const ch of String(t)) h = ((h << 5) + h + ch.charCodeAt(0)) | 0; return (h >>> 0).toString(36); };
+  const itemText = x => typeof x === 'string' ? x : (x && x.text) || '';
+  const needKey = (pre, x) => pre + (x && typeof x === 'object' && x.key ? 't-' + String(x.key).toLowerCase() : hkey(itemText(x)));
   const DIRS = ['Rosa', 'Penny', 'Max', 'Hank', 'Eddie'];
   // Everything waiting on Keith, each with an id Grace can act on. d = HP_LIVE.meeting().
   function openItems(d) {
-    const g = k => (d && d[k]) || null, out = [], add = (id, who, text) => out.push({ id, who, text });
+    const g = k => (d && d[k]) || null, out = [], add = (id, who, text, topic) => out.push({ id, who, text, ...(topic ? { topic } : {}) });
     const cleared = new Set((((g('grace/cleared') || {}).items) || []).map(x => x.key));
     (((g('grace/notes') || {}).items) || []).filter(x => x.status !== 'done').forEach(x => add('note:' + x.id, 'Grace', x.text));
     const rem = g('rosa/reminders') || {};
@@ -2727,7 +2729,7 @@ Accounts assistant, Home Pros Group`;
     const er = g('eddie/report') || {};
     [...(er.review || []), ...(er.unanswered || []), ...(er.missed || [])].forEach(t => add('eddie:' + hkey(t), 'Eddie', t));
     const rep = [g('grace/morning'), g('grace/evening')].filter(Boolean).sort((a, b) => String(b.generatedAt || '').localeCompare(String(a.generatedAt || '')))[0];
-    ((rep && rep.needsYou) || []).forEach(t => add('grace:' + hkey(t), 'Grace', t));
+    ((rep && rep.needsYou) || []).forEach(t => { const id = needKey('grace:', t); if (!cleared.has(id)) add(id, 'Grace', itemText(t), typeof t === 'object' ? t.key : ''); });
     const hl = g('hank/list') || {};
     (hl.items || []).filter(x => x.status !== 'got').forEach(x => add('hank:' + x.id, 'Hank', `${x.qty ? x.qty + ' ' : ''}${x.name}${x.supplier ? ' from ' + x.supplier : ''}${x.status === 'ordered' ? ' (ordered)' : ''}`));
     if (!hl.lastCountAt || (Date.now() - new Date(hl.lastCountAt)) / 864e5 >= 7) add('hank:stock', 'Hank', 'Weekly stock count is due.');
@@ -2771,7 +2773,7 @@ Accounts assistant, Home Pros Group`;
       else if (kind === 'call') await L.change('rosa', 'reminders', d => { const same = x => String(x.wo) === key, hit = [...(d.toCall || []), ...((d.pending && d.pending.call) || [])].find(same); d.toCall = (d.toCall || []).filter(x => !same(x)); if (d.pending && d.pending.call) d.pending.call = d.pending.call.filter(x => !same(x)); d.sent = d.sent || []; if (hit && !d.sent.some(same)) d.sent.push({ wo: hit.wo, name: hit.name, date: hit.date || '', at: now(), called: true }); });
       else if (kind === 'review') await L.change('eddie', 'reviews', d => { const same = y => String(y.wo) === key, x = [...(d.drafted || []), ...((d.pending && d.pending.send) || [])].find(same) || {}; d.drafted = (d.drafted || []).filter(y => !same(y)); if (d.pending && d.pending.send) d.pending.send = d.pending.send.filter(y => !same(y)); d.sent = d.sent || []; if (!d.sent.some(same)) d.sent.push({ wo: x.wo || key, name: x.name || '', date: x.date || '', accountID: x.accountID || '', orderID: x.orderID || '', markedBy: 'keith', markedAt: now() }); });
       else if (kind === 'hank' && key !== 'stock') await L.change('hank', 'list', d => { (d.items || []).forEach(x => { if (x.id === key) { x.status = 'got'; x.gotAt = now(); } }); });
-      else await L.change('grace', 'cleared', d => { d.items = [...(d.items || []), { key: id, text: item.text, how: how || '', at: now() }].slice(-300); });
+      else await L.change('grace', 'cleared', d => { d.items = [...(d.items || []), { key: id, topic: item.topic || '', text: item.text, how: how || '', at: now() }].slice(-300); });
       actLine(`Cleared: ${item.text}${how ? ' (' + how + ')' : ''}`);
       await fresh();
       return `Cleared ${id}: ${item.text}`;
@@ -3173,18 +3175,29 @@ ${c.ctx || '(the records could not be loaded in this view)'}`;
     const rep = graceTab === 'evening' ? e : m;
     const when = x => x && x.generatedAt ? new Date(x.generatedAt).toLocaleString('en-US', { timeZone: cfg.business.timeZone, weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : '';
     const d = cfg.directors.find(x => x.id === 'grace');
+    const clrKeys = new Set((((r && r.cleared) || {}).items || []).map(x => x.key));
+    const needList = rep ? (rep.needsYou || []).filter(x => !clrKeys.has(needKey('grace:', x))) : [];
     $('panel').innerHTML = `<div class="report grace">
       <div class="ptabs"><button class="qa ${graceTab === 'morning' ? 'on' : ''}" data-g="morning">6 AM: today${m ? ' · ' + esc(when(m)) : ''}</button><button class="qa ${graceTab === 'evening' ? 'on' : ''}" data-g="evening">5 PM: end of day${e ? ' · ' + esc(when(e)) : ''}</button><button class="qa" data-g="docs">Documents</button></div>
       ${rep ? `<h3>${esc(rep.headline || (graceTab === 'morning' ? 'TODAY' : 'END OF DAY'))}</h3>
         ${(rep.problems || []).length ? `<div class="q"><h4>PROBLEMS</h4><ul>${rep.problems.map(x => `<li class="warnc">${esc(x)}</li>`).join('')}</ul></div>` : ''}
-        ${(rep.needsYou || []).length ? `<div class="q"><h4>NEEDS YOU</h4><ol>${rep.needsYou.map(x => `<li>${esc(x)}</li>`).join('')}</ol></div>` : ''}
+        ${needList.length ? `<div class="q gneed"><h4>NEEDS YOU</h4><p class="small">Tap Done or Not needed and it stays off every report after this.</p><ol>${needList.map((x, i) => `<li data-ni="${i}"><span>${esc(itemText(x))}${typeof x === 'object' && x.since ? ` <small>(since ${esc(fmtDate(x.since))})</small>` : ''}</span> <button class="qa tiny" data-nd="${i}" data-how="done">Done</button> <button class="qa tiny no" data-nd="${i}" data-how="not needed">Not needed</button></li>`).join('')}</ol>${(rep.alsoOpen || []).length ? `<details><summary><small>Also open: ${rep.alsoOpen.length} smaller or older item${rep.alsoOpen.length === 1 ? '' : 's'}</small></summary><ul>${rep.alsoOpen.map(x => `<li>${esc(itemText(x))}</li>`).join('')}</ul></details>` : ''}</div>` : ''}
         ${(rep.done || []).length ? `<details class="q"><summary><b>DONE</b> <small>(${rep.done.length})</small></summary><ul>${rep.done.map(x => `<li class="okc">${esc(x)}</li>`).join('')}</ul></details>` : ''}
         ${(rep.sections || []).map(sct => `<div class="q"><h4>${esc(String(sct.title || '').toUpperCase())}</h4><ul>${(sct.lines || []).map(x => `<li>${esc(x)}</li>`).join('')}</ul></div>`).join('')}
         ${rep.session ? `<p class="soon">Written in <a href="${esc(rep.session)}" target="_blank" rel="noopener noreferrer">Grace's session</a>.</p>` : ''}`
       : `<div class="card"><h3>WHAT I HANDLE FOR YOU</h3><ul>${d.duties.map(x => `<li>${esc(x)}</li>`).join('')}</ul><p class="soon">No ${graceTab === 'morning' ? '6 AM' : '5 PM'} report yet. They arrive once my scheduled tasks are set up.</p></div>`}
     </div>`;
     $('panel').querySelectorAll('button[data-g]').forEach(b => b.onclick = () => { try { A.select(); } catch (x) { } graceDesk(b.dataset.g); });
-    const need = rep ? (rep.needsYou || []).length : 0;
+    $('panel').querySelectorAll('button[data-nd]').forEach(b => b.onclick = async () => {
+      const x = needList[+b.dataset.nd], li = b.closest('li');
+      li.querySelectorAll('button').forEach(z => z.disabled = true);
+      try {
+        await root.HP_LIVE.change('grace', 'cleared', dd => { dd.items = [...(dd.items || []), { key: needKey('grace:', x), topic: typeof x === 'object' ? x.key || '' : '', text: itemText(x), how: b.dataset.how, at: new Date().toISOString() }].slice(-300); });
+        try { A.select(); } catch (e) { }
+        li.classList.add('gdone'); li.querySelector('span').insertAdjacentHTML('beforeend', ` <b class="okc">${b.dataset.how === 'done' ? 'DONE' : 'NOT NEEDED'}</b>`);
+      } catch (e) { li.querySelectorAll('button').forEach(z => z.disabled = false); say("Couldn't save that just now. Try again in a minute."); }
+    });
+    const need = needList.length;
     await say(rep ? `${rep.headline || 'Here\'s my report.'}${need ? ` ${need} thing${need === 1 ? '' : 's'} need${need === 1 ? 's' : ''} you.` : ''}` : d.intro);
     if (id !== run) return;
     choices([{ label: 'Upload documents', kind: 'primary', onPick: () => graceDocs() }, ...boardChoices('grace')]);

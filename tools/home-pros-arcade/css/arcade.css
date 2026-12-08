@@ -617,3 +617,6 @@ body.street .cash, body.office .cash { visibility: hidden; }
 .dd-help { font-family: system-ui, sans-serif; font-size: 14px; color: #c9cfcb; margin: 8px 0 0; }
 .dd-end { margin-top: 12px; display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; }
 @media (hover: hover) and (pointer: fine) { .dd-pad { display: none; } }
+
+.gneed li { margin: 6px 0; }
+.gneed li.gdone span { text-decoration: line-through; opacity: .55; }
