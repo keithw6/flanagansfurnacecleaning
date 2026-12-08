@@ -1,5 +1,8 @@
 # Rosa's payment reminder email
 
+Only for invoices ServiceMonster still shows unpaid (re-checked one by one the same day) and with no
+sign in Gmail that the customer already paid (see REMINDER-TASK.md Part 3, step 2).
+
 One email per customer, from keith@homeprosgroup.com, for Keith to read and send. Fill in
 {FIRST} (first name), and one line per invoice in {LINES}: "Invoice {WO} for the cleaning on
 {Mon D}: {balance} owing" (money with 2 decimals and a $). {TOTAL} is the customer's total

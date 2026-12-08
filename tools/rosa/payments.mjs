@@ -11,7 +11,10 @@
    old   over 60 days: listed for Keith to decide, never emailed automatically.
    Keith's rules: homeowners only (not Jayman, not commercial accounts on billing). First
    reminder 3 days after the job, then every 7 days while it's unpaid, up to 3.
-   Jobs Keith marked "paid on site" are skipped (the payment just isn't entered yet).        */
+   Jobs Keith marked "paid on site" are skipped (the payment just isn't entered yet).
+   Keith's rule: never frustrate a customer who has paid. Every invoice on the send list is
+   re-read on its own from ServiceMonster (balance and payments) right before it's listed, and
+   paidNow lists customers who were drafted earlier but have paid since, so that draft is deleted. */
 import { readFileSync, writeFileSync, mkdirSync, existsSync } from 'fs';
 import { join } from 'path';
 import '../home-pros-arcade/js/config.js';
@@ -70,6 +73,24 @@ for (const o of owing) {
   if (!byAcct.has(o.accountID)) byAcct.set(o.accountID, []);
   byAcct.get(o.accountID).push(o);
 }
+// customers drafted before whose invoices are now paid in ServiceMonster: their draft must not go out
+const owingWos = new Set(owing.map(o => String(o.wo)));
+const paidNow = [];
+for (const h of hist.filter(h => h.drafted && (Date.parse(today) - Date.parse(String(h.at).slice(0, 10))) / 864e5 <= 30)) {
+  if (owingWos.has(String(h.wo)) || paidNow.some(p => String(p.wo) === String(h.wo))) continue;
+  paidNow.push({ wo: h.wo, name: h.name || '', draftedAt: String(h.at).slice(0, 10) });
+}
+// double-check one invoice on its own: still an invoice, still a balance, and no payment recorded against the balance
+async function stillOwing(o) {
+  try {
+    const f = await sm(`/orders/${o.orderID}?fields=orderNumber,orderType,grandTotal,balanceDue,voided`);
+    if (yes(f.voided) || f.orderType !== 'Invoice') return { ok: false, why: 'no longer an open invoice' };
+    const bal = num(f.balanceDue);
+    if (bal <= 0.005) return { ok: false, why: 'shows paid in ServiceMonster now' };
+    o.balance = bal; o.total = num(f.grandTotal) || o.total;
+    return { ok: true };
+  } catch (e) { return { ok: false, why: "couldn't re-check it in ServiceMonster (not emailed to be safe)" }; }
+}
 for (const [accountID, list] of byAcct) {
   let acc;
   try { acc = await sm(`/accounts/${accountID}?fields=accountName,firstName,lastName,companyName,commercial,doNotEmail,email,phone1,phone2`); }
@@ -87,16 +108,24 @@ for (const [accountID, list] of byAcct) {
   const phone = acc.phone1 || acc.phone2 || '';
   if (last && age(last.slice(0, 10)) < EVERY) { list.forEach(o => skipped.push({ wo: o.wo, name, reason: `reminded ${last.slice(0, 10)}: next one after ${EVERY} days` })); continue; }
   if (n >= MAX) { call.push({ accountID, name, firstName, phone, invoices, balance, reason: `already reminded ${n} times by email` }); continue; }
+  // re-check each invoice on its own right before listing it
+  const checks = await Promise.all(list.map(stillOwing));
+  checks.forEach((c, k) => { if (!c.ok) skipped.push({ wo: list[k].wo, name, reason: c.why }); });
+  const live = list.filter((o, k) => checks[k].ok);
+  if (!live.length) continue;
+  if (live.length !== list.length) { invoices.splice(0, invoices.length, ...live.map(o => ({ wo: o.wo, done: o.done, total: r2(o.total), balance: r2(o.balance) }))); }
+  else invoices.forEach((iv, k) => { iv.balance = r2(live.find(o => o.wo === iv.wo).balance); });
   const email = yes(acc.doNotEmail) ? '' : String(acc.email || '').split(/[;, ]+/).find(e => /^[^@\s]+@[^@\s]+\.[a-z]{2,}$/i.test(e));
   if (!email) { call.push({ accountID, name, firstName, phone, invoices, balance, reason: yes(acc.doNotEmail) ? 'Do not email' : 'no email address' }); continue; }
-  send.push({ accountID, name, firstName, email, invoices, balance, reminder: n + 1 });
+  send.push({ accountID, name, firstName, lastName: String(acc.lastName || '').trim(), email, invoices, balance: r2(invoices.reduce((t, i) => t + i.balance, 0)), reminder: n + 1, checkedAt: new Date().toISOString() });
 }
 const out = arg('out') || 'rosa-out';
 mkdirSync(out, { recursive: true });
-writeFileSync(join(out, 'payments.json'), JSON.stringify({ date: today, send, call, old, skipped }, null, 2));
+writeFileSync(join(out, 'payments.json'), JSON.stringify({ date: today, send, call, old, skipped, paidNow }, null, 2));
 const $ = n => '$' + n.toFixed(2);
 console.log(`${today}: ${send.length} payment reminder(s) to draft, ${call.length} to call, ${old.length} over ${OLD} days (listed only), ${skipped.length} skipped`);
 for (const r of send) console.log(`  DRAFT #${r.reminder}  ${r.name}  ${$(r.balance)}  WO ${r.invoices.map(i => i.wo).join(', ')}`);
 for (const r of call) console.log(`  CALL  ${r.name}  ${r.phone}  ${$(r.balance)}  (${r.reason})`);
+for (const r of paidNow) console.log(`  PAID SINCE DRAFT  WO ${r.wo}  ${r.name}  (drafted ${r.draftedAt}): delete that draft`);
 for (const r of old) console.log(`  OLD   WO ${r.wo}  ${r.name}  ${r.days} days  ${$(r.balance)}`);
 console.log(`wrote ${join(out, 'payments.json')}`);
