@@ -58,3 +58,5 @@ approvedAt, result, problems, finishedAt, session}]}`. Pin `if_version` on every
 
 Do not commit or push anything to git. If a stop hook asks you to commit, say in one line
 that this run must not commit, and stop.
+
+> Email rules for every task: tools/EMAIL-RULES.md (drafts only; never refuse for attachment size).

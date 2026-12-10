@@ -6640,12 +6640,65 @@ ${c.ctx || '(the records could not be loaded in this view)'}`;
   // A photo of a page, kept sharp enough to read: JPEG, longest side 2200 px.
   async function docImage(file) {
     const bmp = await createImageBitmap(file);
-    const k = Math.min(1, 1700 / Math.max(bmp.width, bmp.height));
+    const k = Math.min(1, 1600 / Math.max(bmp.width, bmp.height));
     const c = document.createElement('canvas');
     c.width = Math.round(bmp.width * k); c.height = Math.round(bmp.height * k);
     const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); x.drawImage(bmp, 0, 0, c.width, c.height);
     const blob = await new Promise(r => c.toBlob(r, 'image/jpeg', 0.8));
     return { blob, w: c.width, h: c.height, bytes: new Uint8Array(await blob.arrayBuffer()) };
+  }
+  /* Keith's rule for outgoing email: never refuse because of size. Pictures are always shrunk to
+     1600 px at about 80% JPEG; if the attachments are still over the limit, PDFs are rebuilt from
+     their pages, smaller each round; if it still won't fit, the email is split into parts, each its
+     own Gmail draft. Returns [[files for draft 1], [files for draft 2], ...]. */
+  const MAIL_LIMIT = 3 * 1024 * 1024;
+  async function reimage(blob, max, q) {
+    const bmp = await createImageBitmap(blob);
+    const k = Math.min(1, max / Math.max(bmp.width, bmp.height));
+    const c = document.createElement('canvas');
+    c.width = Math.round(bmp.width * k); c.height = Math.round(bmp.height * k);
+    const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); x.drawImage(bmp, 0, 0, c.width, c.height);
+    const out = await new Promise(r => c.toBlob(r, 'image/jpeg', q));
+    return { w: c.width, h: c.height, bytes: new Uint8Array(await out.arrayBuffer()) };
+  }
+  const isImgFile = f => /^image\/(jpe?g|png|webp)/i.test(f.mimeType || '') || /\.(jpe?g|png|webp)$/i.test(f.filename || '');
+  const isPdfFile = f => /pdf/i.test(f.mimeType || '') || /\.pdf$/i.test(f.filename || '');
+  async function shrinkFile(f, max, q, pdfToo) {
+    try {
+      if (isImgFile(f)) { const p = await reimage(new Blob([f.bytes]), max, q); return p.bytes.length < f.bytes.length ? { filename: f.filename.replace(/\.(png|webp|jpeg)$/i, '.jpg'), mimeType: 'image/jpeg', bytes: p.bytes } : f; }
+      if (pdfToo && isPdfFile(f) && root.HP_STATEMENT) {
+        const blobs = await HP_STATEMENT.pages([new File([f.bytes], f.filename || 'file.pdf', { type: 'application/pdf' })]);
+        if (!blobs.length || blobs.length >= 20) return f;   // very long PDFs are left whole (they get split below if needed)
+        const pages = []; for (const b of blobs) pages.push(await reimage(b, max, q));
+        const bytes = imagesPdf(pages);
+        return bytes.length < f.bytes.length ? { filename: f.filename, mimeType: 'application/pdf', bytes, pages } : f;
+      }
+    } catch (e) { }
+    return f;
+  }
+  async function fitForEmail(files, onStep) {
+    const sum = l => l.reduce((t, f) => t + f.bytes.length, 0);
+    let cur = [];
+    for (const f of files) cur.push(await shrinkFile(f, 1600, 0.8, false));   // pictures always
+    for (const [max, q] of [[1600, 0.8], [1300, 0.7], [1000, 0.6]]) {
+      if (sum(cur) <= MAIL_LIMIT) break;
+      if (onStep) onStep(`Shrinking the attachments (${(sum(cur) / 1048576).toFixed(1)} MB)...`);
+      const next = []; for (const f of cur) next.push(await shrinkFile(f, max, q, true)); cur = next;
+    }
+    if (sum(cur) <= MAIL_LIMIT) return [cur];
+    // still too big: split. A single PDF over the limit is cut into page groups.
+    const pieces = [];
+    for (const f of cur) {
+      if (f.bytes.length <= MAIL_LIMIT || !f.pages || f.pages.length < 2) { pieces.push(f); continue; }
+      let group = [], n = 1;
+      const flush = () => { if (group.length) pieces.push({ filename: f.filename.replace(/(\.pdf)?$/i, ` (part ${n++}).pdf`), mimeType: 'application/pdf', bytes: imagesPdf(group) }); group = []; };
+      for (const pg of f.pages) { if (group.length && sum(group) + pg.bytes.length > MAIL_LIMIT * 0.95) flush(); group.push(pg); }
+      flush();
+    }
+    const parts = []; let part = [];
+    for (const f of pieces) { if (part.length && sum(part) + f.bytes.length > MAIL_LIMIT) { parts.push(part); part = []; } part.push(f); }
+    if (part.length) parts.push(part);
+    return parts;
   }
   // Pages (JPEGs) -> one letter-size PDF, one photo per page.
   function imagesPdf(pages) {
@@ -6801,17 +6854,23 @@ ${c.ctx || '(the records could not be loaded in this view)'}`;
       const files = [];
       try { for (const f of doc.files || []) files.push({ filename: f.name, mimeType: f.type || 'application/pdf', bytes: await docFileBytes(f) }); }
       catch (e) { ms.disabled = false; note(' ' + ((e && e.message) || "Couldn't load the saved files. Try again in a minute.")); return; }
-      const total = files.reduce((t, f) => t + f.bytes.length, 0);
-      if (total > 3 * 1024 * 1024) { ms.disabled = false; note(` The files are ${(total / 1048576).toFixed(1)} MB, over the 3 MB email limit here. Email it in two parts, or ask Claude to send it.`); return; }
-      const r = await root.HP_LIVE.emailFiles({ to, cc: cc ? 'keith@homeprosgroup.com' : '', subject, body, files });
+      // never refuse for size: shrink, and if it still won't fit, one draft per part
+      const parts = await fitForEmail(files, t => note(' ' + t));
+      let r = { ok: true };
+      for (let k = 0; k < parts.length && r.ok; k++) {
+        if (parts.length > 1) note(` Making draft ${k + 1} of ${parts.length}...`);
+        r = await root.HP_LIVE.emailFiles({ to, cc: cc ? 'keith@homeprosgroup.com' : '', subject: parts.length > 1 ? `${subject} (part ${k + 1} of ${parts.length})` : subject,
+          body: parts.length > 1 ? `${body}\n\n(Part ${k + 1} of ${parts.length}: the attachments were too large for one email.)` : body, files: parts[k] });
+      }
       if (!r.ok) { ms.disabled = false; note(r.error === 'unavailable' ? ' Email only works with the arcade open in claude.ai, with Gmail allowed.' : " Couldn't make the draft. Try again in a minute."); return; }
       const sent = { to, cc: cc ? 'keith@homeprosgroup.com' : '', subject, at: new Date().toISOString() };
       try { await root.HP_LIVE.markGraceDocSent(doc.id, sent); } catch (e) { }
       const d = D.list.find(x => x.id === doc.id); if (d) d.sent = [...(d.sent || []), sent];
-      D.mail = null; D.msg = r.draft ? ` Draft ready in Gmail for ${to}: open Gmail Drafts and press Send.` : ` Sent to ${to}.`;
+      const many = parts.length > 1 ? `${parts.length} drafts (the files were too big for one email)` : 'a draft';
+      D.mail = null; D.msg = r.draft ? ` Ready in Gmail Drafts for ${to}: ${many}. Check and press Send.` : ` Sent to ${to}.`;
       try { A.select(); } catch (e) { }
       drawDocs();
-      say(r.draft ? `The email to ${to} is in your Gmail Drafts with the files attached. Check it and press Send.` : `Sent to ${to}.`);
+      say(r.draft ? `The email to ${to} is waiting in your Gmail Drafts as ${many}, with the files attached. Check it and press Send.` : `Sent to ${to}.`);
     };
   }
 

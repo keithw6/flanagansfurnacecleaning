@@ -91,3 +91,5 @@ and push "Max: updated [title] with your changes."
    `https://homeprosgroup.com/blog.html` shows the new card first.
 6. Set the item `status` "published", `publishedAt`, `url`. Push Keith: "Max: published [title]:
    [url]". If anything failed, set `notes` with what failed and push that instead.
+
+> Email rules for every task: tools/EMAIL-RULES.md (drafts only; never refuse for attachment size).

@@ -40,3 +40,5 @@ Gmail can't reach ServiceMonster. They meet in the arcade's records (`eddie/revi
    sent some, add {wo, orderID, accountID, name, date} for each to `eddie/reviews` → `sent` and
    `notePending` (the 5:55 PM task adds the ServiceMonster notes) and remove it from `drafted`.
    If Keith sends drafts himself from Gmail, step 0 of the next run picks them up.
+
+> Email rules for every task: tools/EMAIL-RULES.md (drafts only; never refuse for attachment size).

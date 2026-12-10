@@ -142,3 +142,5 @@ Build the list, then cut it down before saving:
 
 Grace never sends email to anyone but Keith, never changes ServiceMonster, Gmail labels
 (except her own report), tasks or the arcade's other records.
+
+> Email rules for every task: tools/EMAIL-RULES.md (drafts only; never refuse for attachment size).

@@ -92,3 +92,5 @@ Gmail can't reach ServiceMonster. They meet in the arcade's records (`rosa/remin
 
 Never send any email: drafts only, Keith presses Send. Never draft for Jayman, builders or anyone skipped.
 ServiceMonster is read only. Never delete or trash mail.
+
+> Email rules for every task: tools/EMAIL-RULES.md (drafts only; never refuse for attachment size).
