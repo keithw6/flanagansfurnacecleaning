@@ -4374,10 +4374,34 @@ window.HP_OFFICE_DATA = {"generatedAt":"2026-11-16T09:01:02","capacity":{"from":
   const everyone = () => [{ id: 'keith', name: cfg.owner.name, home: cfg.owner.home, seat: cfg.owner.seat }]
     .concat(cfg.directors.map(d => ({ id: d.id, name: d.name, home: d.home, seat: d.seat })));
 
+  /* Who is at the door: only people who can edit this page (Keith and anyone he gives edit access) get the back office.
+     Everyone else, such as a tech, only gets the Daily Tech Tool. */
+  const TECH_TOOL_URL = 'https://claude.ai/artifact/XbCxEQKCZZpBbu1GRFMqTh';
+  let bossP = null;
+  function isBoss() {
+    if (!bossP) bossP = (async () => {
+      if (!(root.claude && root.claude.use)) return true;          // opened outside Claude: demo
+      try { const u = await root.claude.use('user'); return !!(await u.canEdit()); } catch (e) { return false; }
+    })();
+    return bossP;
+  }
+  function openTechTool() { const a = document.createElement('a'); a.href = TECH_TOOL_URL; a.target = '_blank'; a.rel = 'noopener noreferrer'; document.body.appendChild(a); a.click(); a.remove(); }
+  async function techDoor(id) {
+    nameplate('STAFF ONLY');
+    await say('Staff only back here. Your Daily Tech Tool is right this way.');
+    if (id !== run) return;
+    choices([
+      { label: 'Open the Daily Tech Tool', kind: 'primary', onPick: openTechTool },
+      { label: 'Back to the shop', kind: 'ghost', sound: 'back', isBack: true, onPick: backToShop },
+    ], false);
+  }
   async function staffDoor() {
     const id = clear();
     A.door();
     S.mood('idle'); highlight([]);
+    const boss = await isBoss();
+    if (id !== run) return;
+    if (!boss) return techDoor(id);
     await say(cfg.lines.staffDoor);
     if (id !== run) return;
     await pause(300);
@@ -4442,6 +4466,7 @@ window.HP_OFFICE_DATA = {"generatedAt":"2026-11-16T09:01:02","capacity":{"from":
     if (except !== 'rosa') list.push({ label: 'Customer Service desk', onPick: csDesk });
     if (except !== 'penny') list.push({ label: 'Accounting desk', onPick: () => acctDesk() });
     if (except !== 'eddie') list.push({ label: 'Email desk', onPick: () => emailDesk() });
+    list.push({ label: 'Daily Tech Tool', onPick: openTechTool });
     list.push(inMeeting
       ? { label: 'Adjourn the meeting', kind: 'primary', onPick: adjourn }
       : { label: 'Call a board meeting', kind: 'primary', onPick: callMeeting });
