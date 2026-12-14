@@ -157,6 +157,7 @@ dialog .in{padding:20px}
       <div style="margin-top:8px;max-width:240px"><label for="odo2">Reading (km)</label><input type="number" id="odo2" inputmode="numeric" min="0"></div>
       <p class="status" id="odo2-st"></p>
     </div>
+    <div style="margin-top:12px;max-width:240px"><label for="odo1fix">This morning's reading (km): fix it if it's wrong</label><input type="number" id="odo1fix" inputmode="numeric" min="0"></div>
     <div id="endsum" style="margin-top:12px"></div>
     <button type="button" class="btn acc big" id="endbtn" style="margin-top:12px">End my day</button>
   </section>
@@ -480,7 +481,7 @@ function drawClock() {
     add(endOpen ? "Not yet, keep working" : "End my day", endOpen ? "ghost" : "acc", () => {
       const open = $("endcard").hidden;
       $("endcard").hidden = !open; drawClock();
-      if (open) { renderEndSum(); $("odo2-st").textContent = ""; try { $("endcard").scrollIntoView({block: "nearest"}); } catch (e) {} }
+      if (open) { renderEndSum(); $("odo2-st").textContent = ""; lowOk = null; $("endbtn").textContent = "End my day"; $("odo1fix").value = day.start && day.start.odo != null ? day.start.odo : ""; try { $("endcard").scrollIntoView({block: "nearest"}); } catch (e) {} }
     });
   }
   drawScale();
@@ -545,12 +546,23 @@ $("startbtn").addEventListener("click", async () => {
   saveDay(); renderDay(); window.scrollTo({top: 0, behavior: "smooth"});
 });
 let confirmInvSkip = false;
+let lowOk = null;
+$("odo2").addEventListener("input", () => { lowOk = null; $("endbtn").textContent = "End my day"; });
+$("odo1fix").addEventListener("input", () => { lowOk = null; $("endbtn").textContent = "End my day"; });
 $("endbtn").addEventListener("click", () => {
-  const odo = parseFloat($("odo2").value);
+  const odo = parseFloat($("odo2").value), fix = parseFloat($("odo1fix").value);
   if (!isFinite(odo)) { $("odo2-st").textContent = "Enter the end odometer reading."; $("odo2").focus(); return; }
-  if (day.start && odo < day.start.odo) { $("odo2-st").textContent = "That is lower than this morning's reading (" + day.start.odo + "). Check it."; return; }
+  const startOdo = isFinite(fix) ? Math.round(fix) : (day.start ? day.start.odo : null);
+  if (startOdo != null && odo < startOdo && lowOk !== Math.round(odo)) {
+    lowOk = Math.round(odo);
+    $("odo2-st").textContent = "That is lower than this morning's reading (" + startOdo.toLocaleString("en-CA") + "). If this morning's number was wrong, fix it below. If both are right, tap the button again to end your day anyway; the office will check it.";
+    $("endbtn").textContent = "End my day anyway";
+    return;
+  }
   if (onBreak()) day.breaks[day.breaks.length - 1].to = new Date().toISOString();
+  if (day.start && startOdo != null && startOdo !== day.start.odo) { day.start.odoWas = day.start.odoWas != null ? day.start.odoWas : day.start.odo; day.start.odo = startOdo; day.start.odoFixedAt = new Date().toISOString(); }
   day.end = {at: new Date().toISOString(), odo: Math.round(odo), photo: pendingOdo[2] || null};
+  if (startOdo != null && odo < startOdo) day.end.odoFlag = "End reading is lower than the start reading; the tech confirmed it. Check the odometer photos.";
   saveDay(); $("endcard").hidden = true; renderDay(); window.scrollTo({top: 0, behavior: "smooth"});
 });
 function renderEndSum() {
@@ -759,7 +771,7 @@ function oToday() {
     const d = ds.find(x => x.uid === p.uid), pay = d ? payFor(d) : null, booked = (sched && sched.jobs || []).filter(j => (j.techs || []).some(t => t.toLowerCase() === p.smName.toLowerCase())).length;
     const st = !d || !d.start ? "Not started" : d.end ? "Done at " + tfmt(d.end.at) : ((d.breaks || []).slice(-1)[0] || {}).to === null ? "On break" : "Working since " + tfmt(d.start.at);
     const truck = d && truckById(d.truckId);
-    h += '<tr><td><b>' + esc(p.smName) + '</b>' + (truck ? '<br><span class="mute">' + esc(truck.name) + '</span>' : "") + '</td><td>' + esc(st) + (parseKey(today).getDay() === 1 ? (d && d.inventory ? ' <span class="pill ok">Inventory done</span>' : ' <span class="pill warn">No inventory</span>') : "") + '</td><td class="n">' + (d ? hm(workedMs(d)) : "-") + '</td><td class="n">' + (pay ? pay.jobs : 0) + " of " + booked + '</td><td class="n">' + (pay && pay.km != null ? pay.km : "-") + '</td><td class="n">' + (d ? (d.receipts || []).length : 0) + '</td></tr>';
+    h += '<tr><td><b>' + esc(p.smName) + '</b>' + (truck ? '<br><span class="mute">' + esc(truck.name) + '</span>' : "") + '</td><td>' + esc(st) + (d && ((d.end && d.end.odoFlag) || (d.start && d.start.odoFixedAt)) ? ' <span class="pill warn" title="' + esc(d.end && d.end.odoFlag ? d.end.odoFlag : "Start reading changed from " + d.start.odoWas + " to " + d.start.odo) + '">Check odometer</span>' : "") + (parseKey(today).getDay() === 1 ? (d && d.inventory ? ' <span class="pill ok">Inventory done</span>' : ' <span class="pill warn">No inventory</span>') : "") + '</td><td class="n">' + (d ? hm(workedMs(d)) : "-") + '</td><td class="n">' + (pay ? pay.jobs : 0) + " of " + booked + '</td><td class="n">' + (pay && pay.km != null ? pay.km : "-") + '</td><td class="n">' + (d ? (d.receipts || []).length : 0) + '</td></tr>';
   });
   h += '</tbody></table></div>';
   const unbooked = (sched && sched.jobs || []).filter(j => !(j.techs || []).some(t => [...names].some(n => n.toLowerCase() === t.toLowerCase())));
