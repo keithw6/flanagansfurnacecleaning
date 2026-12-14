@@ -1745,7 +1745,7 @@ window.HP_OFFICE_DATA = {"generatedAt":"2026-11-16T09:01:02","capacity":{"from":
     /* Today's and tomorrow's calendar from Grace's data runner (grace/data: {day, tomorrow}), and Keith's orders */
     async rosaDay() { const [d, o] = await Promise.all([read('data', 'grace'), read('orders', 'grace')]); return { data: d, orders: o }; },
     async meeting() {
-      const want = [['morning', 'grace'], ['evening', 'grace'], ['inbox', 'rosa'], ['reminders', 'rosa'], ['report', 'eddie'], ['reviews', 'eddie'], ['posts', 'eddie'], ['prospects', 'eddie'], ['brief', 'penny'], ['marks', 'penny'], ['list', 'hank'], ['notes', 'grace'], ['cleared', 'grace'], ['orders', 'grace'], ['accounts', 'penny'], ['cheques', 'penny'], ['data', 'grace'], ['payreminders', 'rosa']];
+      const want = [['morning', 'grace'], ['evening', 'grace'], ['inbox', 'rosa'], ['reminders', 'rosa'], ['report', 'eddie'], ['reviews', 'eddie'], ['posts', 'eddie'], ['prospects', 'eddie'], ['brief', 'penny'], ['marks', 'penny'], ['list', 'hank'], ['notes', 'grace'], ['cleared', 'grace'], ['orders', 'grace'], ['accounts', 'penny'], ['cheques', 'penny'], ['data', 'grace'], ['payreminders', 'rosa'], ['techdays', 'grace']];
       const got = await Promise.all(want.map(([id, col]) => read(id, col)));
       if (got.every(x => x === undefined)) return undefined;
       const out = {}; want.forEach(([id, col], i) => { out[col + '/' + id] = got[i] || null; });
@@ -6636,7 +6636,7 @@ ${c.ctx || '(the records could not be loaded in this view)'}`;
   }
   function gContext(d) {
     const g = key => (d && d[key]) || null, out = {};
-    for (const key of ['grace/morning', 'grace/evening', 'grace/notes', 'grace/orders', 'grace/data', 'rosa/inbox', 'rosa/reminders', 'rosa/payreminders', 'eddie/report', 'eddie/reviews', 'penny/brief', 'penny/marks', 'penny/cheques', 'hank/list']) out[key] = g(key);
+    for (const key of ['grace/morning', 'grace/evening', 'grace/notes', 'grace/orders', 'grace/data', 'grace/techdays', 'rosa/inbox', 'rosa/reminders', 'rosa/payreminders', 'eddie/report', 'eddie/reviews', 'penny/brief', 'penny/marks', 'penny/cheques', 'hank/list']) out[key] = g(key);
     if (out['grace/data']) { const x = out['grace/data']; out['grace/data (calendar: today = day, tomorrow)'] = { builtAt: x.builtAt, day: x.day, tomorrow: x.tomorrow }; delete out['grace/data']; }
     const pr = g('eddie/prospects');
     if (pr) out['eddie/prospects (Max\'s contact list)'] = { total: (pr.contacts || []).length, lastRun: pr.lastRun, contacts: (pr.contacts || []).map(c => [c.type, c.name, c.company, c.phone, c.email, c.area].filter(Boolean).join(' | ')) };

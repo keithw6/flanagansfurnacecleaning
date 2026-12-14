@@ -2972,7 +2972,7 @@ ${c.ctx || '(the records could not be loaded in this view)'}`;
   }
   function gContext(d) {
     const g = key => (d && d[key]) || null, out = {};
-    for (const key of ['grace/morning', 'grace/evening', 'grace/notes', 'grace/orders', 'grace/data', 'rosa/inbox', 'rosa/reminders', 'rosa/payreminders', 'eddie/report', 'eddie/reviews', 'penny/brief', 'penny/marks', 'penny/cheques', 'hank/list']) out[key] = g(key);
+    for (const key of ['grace/morning', 'grace/evening', 'grace/notes', 'grace/orders', 'grace/data', 'grace/techdays', 'rosa/inbox', 'rosa/reminders', 'rosa/payreminders', 'eddie/report', 'eddie/reviews', 'penny/brief', 'penny/marks', 'penny/cheques', 'hank/list']) out[key] = g(key);
     if (out['grace/data']) { const x = out['grace/data']; out['grace/data (calendar: today = day, tomorrow)'] = { builtAt: x.builtAt, day: x.day, tomorrow: x.tomorrow }; delete out['grace/data']; }
     const pr = g('eddie/prospects');
     if (pr) out['eddie/prospects (Max\'s contact list)'] = { total: (pr.contacts || []).length, lastRun: pr.lastRun, contacts: (pr.contacts || []).map(c => [c.type, c.name, c.company, c.phone, c.email, c.area].filter(Boolean).join(' | ')) };

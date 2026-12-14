@@ -228,7 +228,7 @@
     /* Today's and tomorrow's calendar from Grace's data runner (grace/data: {day, tomorrow}), and Keith's orders */
     async rosaDay() { const [d, o] = await Promise.all([read('data', 'grace'), read('orders', 'grace')]); return { data: d, orders: o }; },
     async meeting() {
-      const want = [['morning', 'grace'], ['evening', 'grace'], ['inbox', 'rosa'], ['reminders', 'rosa'], ['report', 'eddie'], ['reviews', 'eddie'], ['posts', 'eddie'], ['prospects', 'eddie'], ['brief', 'penny'], ['marks', 'penny'], ['list', 'hank'], ['notes', 'grace'], ['cleared', 'grace'], ['orders', 'grace'], ['accounts', 'penny'], ['cheques', 'penny'], ['data', 'grace'], ['payreminders', 'rosa']];
+      const want = [['morning', 'grace'], ['evening', 'grace'], ['inbox', 'rosa'], ['reminders', 'rosa'], ['report', 'eddie'], ['reviews', 'eddie'], ['posts', 'eddie'], ['prospects', 'eddie'], ['brief', 'penny'], ['marks', 'penny'], ['list', 'hank'], ['notes', 'grace'], ['cleared', 'grace'], ['orders', 'grace'], ['accounts', 'penny'], ['cheques', 'penny'], ['data', 'grace'], ['payreminders', 'rosa'], ['techdays', 'grace']];
       const got = await Promise.all(want.map(([id, col]) => read(id, col)));
       if (got.every(x => x === undefined)) return undefined;
       const out = {}; want.forEach(([id, col], i) => { out[col + '/' + id] = got[i] || null; });

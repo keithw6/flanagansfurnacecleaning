@@ -32,6 +32,20 @@ ServiceMonster login. She only reads ServiceMonster; she never changes it.
 | `penny/accounts` | `{commercial: [{accountID, name}], notCommercial: [...]}` from Keith's answers |
 | `penny/expenses-YYYY-MM` | `{month, items: [{date, vendor, category, amount, gst, paidWith, note, photoId, enteredIn, enteredAt}]}`. `amount` includes GST |
 
+## The techs' day (Daily Tech Tool)
+
+The "Daily Tech Tool → Penny, Hank & Grace" task (12:47, 4:47, 7:47 and 9:47 PM, Mon–Sat) files the
+techs' receipt photos into `penny/expenses-YYYY-MM` (enteredIn "daily-tech") and writes each tech's day
+to the arcade doc `grace/techdays` (`{days: {'YYYY-MM-DD': {<uid>: {tech, status, start, end, hours,
+jobsDone, jobsBooked, rate, wages, upsells, bonus, owedBack, receipts, receiptsTotal, km, odometer,
+note}}}}`).
+
+In the nightly brief, after TODAY, add **CREW TODAY**: one line per tech from `grace/techdays` today:
+hours, rate, wages, upsell bonus, and owedBack (receipts paid with the tech's own money, to pay back on
+payroll). Say which techs haven't ended their day yet (their hours are still running) and any odometer
+note. Give the crew's total wages + bonus for the day and add it to today's costs when you work out
+today's profit. These are the numbers for Fused payroll: hours and bonus per tech per pay period.
+
 ## Expense categories
 
 Fuel; Vehicle repairs and maintenance; Vehicle insurance and registration;

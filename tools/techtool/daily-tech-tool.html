@@ -163,6 +163,7 @@ dialog .in{padding:20px}
   </section>
 
   <section class="card" id="sumcard" hidden>
+    <div id="thanks" class="okbox" style="margin-top:0;margin-bottom:14px" role="status"></div>
     <h2>Today's pay</h2>
     <div class="scroll"><table id="paytable"></table></div>
     <p class="mute" style="margin-top:8px">The office checks these numbers before payday.</p>
@@ -439,8 +440,8 @@ function saveDay() {
   if (!db || !uid || !day) return;
   day.updatedAt = Date.now(); day.tech = me ? me.smName : "";
   const body = JSON.parse(JSON.stringify(day));
-  saving = saving.then(() => dayRef(day.date).set(body)).then(() => { $("daystatus").textContent = "Saved " + tfmt(new Date().toISOString()); })
-    .catch(e => { $("daystatus").textContent = e && e.code === "quota_exceeded" ? "Not saved: storage is full. Tell the office." : "Not saved yet. Check your connection; your next change tries again."; });
+  saving = saving.then(() => dayRef(day.date).set(body)).then(() => { $("daystatus").textContent = "Saved " + tfmt(new Date().toISOString()); return true; })
+    .catch(e => { $("daystatus").textContent = e && e.code === "quota_exceeded" ? "Not saved: storage is full. Tell the office." : "Not saved yet. Check your connection; your next change tries again."; return false; });
   return saving;
 }
 function newDay() { return {date: today, tech: me ? me.smName : "", truckId: "", start: null, end: null, breaks: [], jobs: {}, receipts: [], inventory: null}; }
@@ -524,7 +525,7 @@ function renderDay() {
       $("inv-later").textContent = inv ? "Change the count" : "Count the truck inventory";
     } }
   renderJobs(); renderRecs(); drawClock();
-  if (ended) renderPayTable(); $("sumcard").hidden = !ended;
+  if (ended) { renderPayTable(); renderThanks(); } $("sumcard").hidden = !ended;
   if (started && !ended) renderEndSum();
 }
 let lastTruck = "";
@@ -563,8 +564,26 @@ $("endbtn").addEventListener("click", () => {
   if (day.start && startOdo != null && startOdo !== day.start.odo) { day.start.odoWas = day.start.odoWas != null ? day.start.odoWas : day.start.odo; day.start.odo = startOdo; day.start.odoFixedAt = new Date().toISOString(); }
   day.end = {at: new Date().toISOString(), odo: Math.round(odo), photo: pendingOdo[2] || null};
   if (startOdo != null && odo < startOdo) day.end.odoFlag = "End reading is lower than the start reading; the tech confirmed it. Check the odometer photos.";
-  saveDay(); $("endcard").hidden = true; renderDay(); window.scrollTo({top: 0, behavior: "smooth"});
+  endSaved = "saving"; $("endcard").hidden = true; renderDay(); window.scrollTo({top: 0, behavior: "smooth"});
+  saveDay().then(ok => { endSaved = ok ? "saved" : "failed"; renderThanks(); });
 });
+let endSaved = null;   // null: loaded from the database (already recorded), "saving", "saved", "failed"
+$("thanks").addEventListener("click", e => { if (e.target.closest("[data-retry]")) { endSaved = "saving"; renderThanks(); saveDay().then(ok => { endSaved = ok ? "saved" : "failed"; renderThanks(); }); } });
+function renderThanks() {
+  const box = $("thanks"); if (!day || !day.end) { box.hidden = true; return; }
+  box.hidden = false;
+  if (endSaved === "saving") { box.className = "okbox"; box.innerHTML = "<b>Saving your day...</b> Keep this open for a moment."; return; }
+  if (endSaved === "failed") { box.className = "warnbox"; box.innerHTML = '<b>Your day is not saved yet.</b> Check your signal, then <button type="button" class="link" data-retry="1">try again</button>. Keep this page open until it says everything is recorded.'; return; }
+  const p = payFor(day), first = String(me && me.smName || "").split(/[ ,]/).filter(Boolean)[0] || "";
+  const recs = (day.receipts || []).length, ups = Object.values(day.jobs || {}).reduce((a, j) => a + (j.upsells || []).length, 0);
+  const done = [hm(workedMs(day)) + " worked, clocked out at " + tfmt(day.end.at), p.jobs + " of " + myJobs().length + " jobs done",
+    ups ? ups + " upsell" + (ups > 1 ? "s" : "") + " (" + money(p.ups) + ")" : "", p.km != null ? p.km.toLocaleString("en-CA") + " km on the truck" : "",
+    recs ? recs + " receipt" + (recs > 1 ? "s" : "") : "No receipts", day.inventory ? "Truck inventory counted" : ""].filter(Boolean);
+  box.className = "okbox";
+  box.innerHTML = "<b style=\"font-size:18px\">Thanks for a great day's work" + (first ? ", " + esc(first) : "") + "!</b>" +
+    '<p style="margin-top:6px">Everything from today is recorded:</p><ul style="margin:6px 0 0;padding-left:20px">' + done.map(x => "<li>" + esc(x) + "</li>").join("") + "</ul>" +
+    '<p style="margin-top:8px">The office gets your hours, jobs, receipts and truck count tonight. ' + (recs ? "Hand in your paper receipts tomorrow. " : "") + "Get some rest.</p>";
+}
 function renderEndSum() {
   const p = payFor(day), own = (day.receipts || []).filter(r => r.paidBy === "own").length, paper = (day.receipts || []).length;
   $("endsum").innerHTML = '<p>' + esc(p.jobs + " jobs done, " + hm(workedMs(day)) + " worked at $" + p.rate + "/h.") + '</p>' +

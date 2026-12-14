@@ -72,6 +72,12 @@ error or "can't" message is a **problem**: say which and why.
 - `penny/days`: Keith's daily close (`{days: {'YYYY-MM-DD': {closedAt, receipts, noReceipts}}}`).
   From 2026-11-30 on, every weekday (and any day with completed jobs) should be closed. A day
   that isn't closed is open.
+- `grace/techdays`: each tech's day from the Daily Tech Tool, filled in by the "Daily Tech Tool →
+  Penny, Hank & Grace" task at 12:47, 4:47, 7:47 and 9:47 PM (Mon–Sat):
+  `{days: {'YYYY-MM-DD': {<uid>: {tech, truck, status (not started / working / on break / ended), start, end,
+  hours, breakMin, jobsBooked, jobsDone, rate, wages, upsells, bonus, owedBack, receipts, receiptsTotal, km,
+  inventory, odometer, note, updatedAt}}}, updatedAt}`. Receipts already go to Penny and low stock to Hank
+  through the same task.
 - `hank/list`: open purchase list items (by supplier, special orders, restocks) and
   `lastCountAt` (stock count due if 7+ days ago or never).
 
@@ -80,10 +86,15 @@ error or "can't" message is a **problem**: say which and why.
 2. **Today's schedule** (`grace/data` day): each job: time, route, kind, customer,
    address. Mark warranty calls "TIMED: arrive at [time] sharp". Flag any residential job
    with no reminder in `rosa/reminders` sent.
-3. **Overnight** (from last night's tasks): Max's review drafts (how many, approved or
+3. **Yesterday's crew** (`grace/techdays` for yesterday): one line per tech: hours, jobs done of
+   booked, upsells, km, receipts, and "ended at [time]". Thank-you tone is fine ("Mike: 8.5 h, 5 of 5
+   jobs, $120 in upsells"). Flag: a day never ended (the clock kept running, so Keith confirms the real end time
+   with the tech for payroll), an odometer note, jobs booked but not done, no Monday inventory. If `grace/techdays` is
+   missing or older than the last 9:47 PM run, say so under problems.
+4. **Overnight** (from last night's tasks): Max's review drafts (how many, approved or
    still waiting), Penny's brief (yesterday's jobs, revenue, paid; her questions).
-4. **Coming up this morning**: Rosa's Jayman run at 6:01, Eddie's email check at 7:12.
-5. **Needs you today** (see "Keeping Needs you short and honest" below): one list, most important first: days not closed with Penny ("Close
+5. **Coming up this morning**: Rosa's Jayman run at 6:01, Eddie's email check at 7:12.
+6. **Needs you today** (see "Keeping Needs you short and honest" below): one list, most important first: days not closed with Penny ("Close
    [Mon Nov 30] on Penny's desk: add the receipts or tap No receipts", one line listing them all),
    open `grace/notes` to-dos, Rosa's
    call-or-text list (`toCall`), Rosa's open Jayman questions,
@@ -95,6 +106,9 @@ error or "can't" message is a **problem**: say which and why.
 1. **Headline**: one line: jobs done, revenue, anything that went wrong.
 2. **Today in the field** (`grace/data` brief): jobs completed (Jayman count), revenue before
    GST, collected, not paid yet. Anything on today's calendar not marked complete.
+   **The crew** (`grace/techdays` for today, as of its 4:47 PM update): one line per tech: status
+   (still working / ended at [time]), hours so far, jobs done of booked, upsells, receipts. Say the
+   final numbers come in tomorrow morning's report.
 3. **What the team did today**, one short block per avatar: Rosa (Jayman bookings, what
    she booked, reminders sent for tomorrow), Eddie (emails in, drafts made, spam moved,
    problems), Max (last night's review emails; tonight's run is at 6:00), Penny (last
