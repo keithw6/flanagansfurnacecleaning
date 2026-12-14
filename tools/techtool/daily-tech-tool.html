@@ -426,7 +426,7 @@ function wireOdo(n) {
     try { pendingOdo[n] = await upload(blob); } catch (er) { pendingOdo[n] = null; }
     st.textContent = pendingOdo[n] ? "Photo saved. Reading the odometer..." : "The photo could not be saved here. Type the reading.";
     const r = await aiRead(blob, 'This is a photo of a vehicle odometer. Read the total distance in kilometres (ignore trip meters). Answer as {"km": number or null}.');
-    if (r && r.km != null && isFinite(+r.km)) { $("odo" + n).value = Math.round(+r.km); st.textContent = "Read " + Math.round(+r.km).toLocaleString("en-CA") + " km from the photo. Check it matches."; }
+    if (r && r.km != null && isFinite(+r.km) && +r.km > 0 && +r.km < 2000000) { $("odo" + n).value = Math.round(+r.km); st.textContent = "Read " + Math.round(+r.km).toLocaleString("en-CA") + " km from the photo. Check it matches."; }
     else if (pendingOdo[n]) st.textContent = "Photo saved. Type the reading.";
     e.target.value = "";
   });
@@ -542,11 +542,19 @@ $("startbtn").addEventListener("click", async () => {
   if (settings.trucks.length && !truckId) { $("odo1-st").textContent = "Choose your truck first."; return; }
   if (!isFinite(odo)) { $("odo1-st").textContent = "Enter the odometer reading (take the photo, then check the number)."; $("odo1").focus(); return; }
   if (!$("invneed").hidden && !confirmInvSkip) { $("odo1-st").textContent = "Do the Monday inventory first."; return; }
+  const tk = truckById(truckId), last = tk && tk.lastOdo != null ? tk.lastOdo : null, ro = Math.round(odo);
+  const odd = odo >= 2000000 || (last != null && (ro < last || ro - last > 1500));
+  if (odd && startOk !== ro) {
+    startOk = ro;
+    $("odo1-st").textContent = (last != null ? "That's " + (ro < last ? "lower than" : (ro - last).toLocaleString("en-CA") + " km more than") + " this truck's last reading (" + last.toLocaleString("en-CA") + " km)." : "That reading looks too long.") + " Check the number against the odometer. If it's right, tap Start my day again.";
+    return;
+  }
   day = day || newDay();
   day.truckId = truckId; day.start = {at: new Date().toISOString(), odo: Math.round(odo), photo: pendingOdo[1] || null};
   saveDay(); renderDay(); window.scrollTo({top: 0, behavior: "smooth"});
 });
-let confirmInvSkip = false;
+let confirmInvSkip = false, startOk = null;
+$("odo1").addEventListener("input", () => { startOk = null; });
 let lowOk = null;
 $("odo2").addEventListener("input", () => { lowOk = null; $("endbtn").textContent = "End my day"; });
 $("odo1fix").addEventListener("input", () => { lowOk = null; $("endbtn").textContent = "End my day"; });
