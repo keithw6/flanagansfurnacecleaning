@@ -31,6 +31,30 @@ approvedAt, result, problems, finishedAt, session}]}`. Pin `if_version` on every
    - **Rosa** (bookings, Jayman, reminders): tools/rosa (README.md, jayman-sm.mjs,
      REMINDER-TASK.md). Booking a customer: same pattern as Rosa's bookings (account, site,
      work order, line items, job), checking the calendar slot is free first.
+   - **Rosa, rearranging a day** (task starts "Rearrange"): Keith says which jobs aren't ready and
+     what to do with them. Use `node tools/rosa/move-job.mjs` (read its header):
+     1. `day <date>` for the day and for any day a job is moving to. Find each job Keith named
+        (by WO, address, customer or time) and the job id. If one can't be found for sure, change
+        nothing for it and put it in `problems`.
+     2. Where Keith gave a new day/time, `check` it, then `move ... --approved`. Where he didn't,
+        pick the first free time that suits (Jayman: the 8:00, 11:00, 1:00 or 3:00 slots, max 4 New
+        Home calls a day; the same day if possible, else the next working day) and `check` it.
+        Never double-book: move-job checks both routes. Never move a TIMED warranty call unless
+        Keith named it. Never delete or cancel anything.
+     3. Customers: Jayman jobs can move without asking anyone. A residential or commercial customer's
+        time moves only if Keith's order says the customer knows or agreed; otherwise don't move it,
+        and list it as "Call [name] [phone] to move [time] to [proposed time]".
+     4. If the jobs left on the day now have a gap, you may move LATER Jayman jobs earlier to close it
+        (same rules), so the crew isn't waiting around. Say so in `result`.
+     5. For every Jayman job that moved to another day, add a `result` line "Update Supply Pro: PO
+        [n] now [date]".
+     6. **Update the Daily Tech Tool** so the techs see the new day: call `fire_trigger` with
+        trigger_id `trig_016eUzduHuB2DNTkjWC4gF9q` ("Daily Tech Tool – ServiceMonster job sync"). If you
+        can't call it, run `python3 -I tools/rosa/techsync.py <today> <tomorrow>` (and the date a job moved
+        to) and write each printed line to the Daily Tech Tool artifact
+        https://claude.ai/artifact/XbCxEQKCZZpBbu1GRFMqTh with ArtifactData set (collection
+        `schedule`, doc id = the date; pin if_version when the doc exists). Say in `result` that the
+        tech tool was updated.
    - **Penny** (money): tools/penny (README.md, brief.mjs, payoff.mjs for payments: a payment
      is POST /credits with splits). Jayman cheques: the jayman-payments skill rules
      (match to the cent; never apply more than an invoice's balance; check for payments

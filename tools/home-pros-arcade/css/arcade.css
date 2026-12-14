@@ -620,3 +620,9 @@ body.street .cash, body.office .cash { visibility: hidden; }
 
 .gneed li { margin: 6px 0; }
 .gneed li.gdone span { text-decoration: line-through; opacity: .55; }
+
+.rearr .rjob { padding: 8px 12px; }
+.rearr .rchk { display: block; cursor: pointer; line-height: 1.4; }
+.rearr .rchk input { margin: 0 6px 0 0; vertical-align: -2px; }
+.rearr .rmore { margin: 8px 0 0 26px; }
+.rearr input[type=text], .rearr textarea { width: 100%; box-sizing: border-box; font: inherit; font-size: 16px; background: #11160f; color: #e8f0e4; border: 2px solid #2f6b2a; padding: 6px 8px; }

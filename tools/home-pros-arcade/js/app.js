@@ -1009,12 +1009,64 @@
     const n = inboxCount(report);
     const list = [
       ...(n || (report && report.inbox) ? [{ label: n ? `My questions (${n})` : 'My questions', kind: current === 'q' ? 'primary' : '', onPick: () => csQuestions() }] : []),
+      { label: 'Rearrange a day', kind: current === 'rearr' ? 'primary' : '', onPick: () => csRearrange() },
       { label: 'Jayman bookings', kind: current === 'jay' ? 'primary' : '', onPick: () => csReport('jay') },
       { label: 'Booking % by route', kind: current === 'route' ? 'primary' : '', onPick: () => csReport('route') },
       { label: 'Total booking %', kind: current === 'total' ? 'primary' : '', onPick: () => csReport('total') },
       { label: 'Back to the floor', kind: 'ghost', sound: 'back', isBack: true, onPick: () => floor() },
     ];
     choices(list);
+  }
+
+  /* Jobs not ready: Keith tells Rosa which, she moves them in ServiceMonster (never double-booking),
+     then refreshes the Daily Tech Tool so the techs see the new day. It runs as one of Grace's orders. */
+  let rrDay = 'day';
+  async function csRearrange(which) {
+    const id = clear();
+    S.office.select('rosa');
+    nameplate('ROSA · CUSTOMER SERVICE');
+    $('panel').innerHTML = '<div class="loading">Getting the calendar</div>';
+    const L = root.HP_LIVE, r = L ? await L.rosaDay() : null;
+    if (id !== run) return;
+    rrDay = which || rrDay;
+    const data = (r && r.data) || {}, D0 = data.day || {}, D1 = data.tomorrow || {}, cur = rrDay === 'tomorrow' ? D1 : D0;
+    const jobs = (cur.items || []).filter(x => x.kind !== 'note' || x.wo);
+    const nice = d => d ? fmtDate(d) : '';
+    const recent = ((r && r.orders && r.orders.items) || []).filter(o => /^Rearrange/i.test(o.task || '')).slice(0, 4);
+    const STATUS = { sent: 'Sent to Rosa', working: 'Rosa is on it', done: 'Done', held: 'Done, some need you', problem: 'Needs you' };
+    $('panel').innerHTML = `<div class="report questions rearr"><h3>REARRANGE A DAY</h3>
+      <div class="ptabs"><button class="qa ${rrDay === 'day' ? 'on' : ''}" data-rd="day">Today${D0.date ? ' · ' + esc(nice(D0.date)) : ''}</button><button class="qa ${rrDay === 'tomorrow' ? 'on' : ''}" data-rd="tomorrow">Tomorrow${D1.date ? ' · ' + esc(nice(D1.date)) : ''}</button></div>
+      <p class="small">Tick the jobs that aren't ready. Say where to move them if you know; otherwise Rosa picks the first free time that works. She never double-books, never touches timed warranty calls unless you say so, and only moves a homeowner's time if they know. When she's done she updates the Daily Tech Tool so the techs see the new day.</p>
+      ${jobs.length ? jobs.map((j, i) => { const res = /residential|commercial/.test(j.kind || ''); return `<div class="q rjob" data-i="${i}">
+        <label class="rchk"><input type="checkbox" data-nr="${i}"> <b>${esc(j.time || '')}${j.end ? '–' + esc(j.end) : ''}</b> ${esc(j.customer || j.subject || '')} <small>${esc(j.address || '')}${j.wo ? ' · WO ' + esc(j.wo) : ''}${j.route ? ' · ' + esc(j.route) : ''}</small></label>
+        <div class="rmore" hidden><label class="rf"><span>Move it to (optional)</span><input type="text" data-to="${i}" placeholder="e.g. Thursday 11 AM, next available, end of today"></label>
+        ${res ? `<label class="rchk small"><input type="checkbox" data-knows="${i}"> The customer knows and agreed to the new time</label>` : ''}</div></div>`; }).join('')
+        : `<div class="q"><p>No jobs on the calendar I have for ${rrDay === 'tomorrow' ? 'tomorrow' : 'today'}${data.builtAt ? ` (as of ${esc(new Date(data.builtAt).toLocaleString('en-US', { timeZone: cfg.business.timeZone, weekday: 'short', hour: 'numeric', minute: '2-digit' }))})` : ''}. You can still tell Rosa below.</p></div>`}
+      <div class="q"><label class="rf"><span>Anything else for Rosa</span><textarea id="rrNote" rows="3" placeholder="e.g. 4386 Clayton isn't ready till Friday; keep the 1 PM; close the gap"></textarea></label>
+        <div class="qbtns"><button class="qa send" id="rrSend">Send to Rosa</button></div><p class="small" id="rrMsg"></p></div>
+      ${recent.length ? `<div class="q"><h4>RECENT</h4>${recent.map(o => `<details><summary>${esc(o.task)} · <b>${esc(STATUS[o.status] || o.status || '')}</b></summary>${(o.result || []).length ? `<ul>${[].concat(o.result).map(x => `<li class="okc">${esc(x)}</li>`).join('')}</ul>` : ''}${(o.problems || []).length ? `<ul>${[].concat(o.problems).map(x => `<li class="warnc">${esc(x)}</li>`).join('')}</ul>` : ''}</details>`).join('')}</div>` : ''}</div>`;
+    const P = $('panel');
+    P.querySelectorAll('button[data-rd]').forEach(b => b.onclick = () => { try { A.select(); } catch (e) { } csRearrange(b.dataset.rd); });
+    P.querySelectorAll('input[data-nr]').forEach(c => c.onchange = () => { c.closest('.rjob').querySelector('.rmore').hidden = !c.checked; });
+    $('rrSend').onclick = async () => {
+      const picked = jobs.map((j, i) => ({ j, i })).filter(x => P.querySelector(`input[data-nr="${x.i}"]`).checked);
+      const note = $('rrNote').value.trim();
+      if (!picked.length && !note) { $('rrMsg').textContent = 'Tick a job that isn\'t ready, or tell Rosa what to do.'; return; }
+      const lines = picked.map(({ j, i }) => { const to = (P.querySelector(`input[data-to="${i}"]`) || {}).value || '', kn = P.querySelector(`input[data-knows="${i}"]`);
+        return `NOT READY: ${j.time || ''} ${j.customer || ''}, ${j.address || ''}${j.wo ? ', WO ' + j.wo : ''}${j.route ? ' (' + j.route + ')' : ''}. Move to: ${to.trim() || 'first free time that works'}.${kn && kn.checked ? ' The customer knows and agreed.' : ''}`; });
+      const date = cur.date || '';
+      const details = [`Day: ${date}`, ...lines, ...(note ? ['Keith also said: ' + note] : []), 'When done, update the Daily Tech Tool.'].join('\n');
+      if (!root.confirm(`Send this to Rosa?\n\n${details}`)) return;
+      $('rrSend').disabled = true; $('rrMsg').textContent = ' Sending...';
+      const order = { id: 'ord-' + Date.now().toString(36), at: new Date().toISOString(), director: 'Rosa', task: `Rearrange ${date ? fmtDate(date) : 'a day'}: ${picked.length ? picked.length + ' job' + (picked.length === 1 ? '' : 's') + ' not ready' : 'changes'}`, details, status: 'sent', approvedAt: new Date().toISOString(), by: "Keith, on Rosa's desk" };
+      const res = await L.startOrder(order);
+      try { A.select(); } catch (e) { }
+      $('rrMsg').textContent = res.ok ? " Sent. Rosa is moving them now; you'll get a notification when she's done and the Daily Tech Tool is updated." : ` Saved, but Rosa's task didn't start (${res.how}). Try again in a minute.`;
+      say(res.ok ? "On it, boss. I'll move them in ServiceMonster without double-booking, update the techs' app, and tell you when it's done." : "I saved it, but my task didn't start. Try again in a minute.");
+    };
+    await say('Which jobs aren\'t ready? Tick them and tell me where they should go.');
+    if (id !== run) return;
+    csChoices('rearr');
   }
 
   async function csReport(kind) {

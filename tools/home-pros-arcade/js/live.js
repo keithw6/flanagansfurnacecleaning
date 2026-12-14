@@ -225,6 +225,8 @@
     },
     /* Grace's reports: grace/morning and grace/evening = {kind, date, generatedAt, headline, sections:[{title, lines}], needsYou, problems, session} */
     /* Everything Grace needs to walk Keith through a board meeting, in one read. */
+    /* Today's and tomorrow's calendar from Grace's data runner (grace/data: {day, tomorrow}), and Keith's orders */
+    async rosaDay() { const [d, o] = await Promise.all([read('data', 'grace'), read('orders', 'grace')]); return { data: d, orders: o }; },
     async meeting() {
       const want = [['morning', 'grace'], ['evening', 'grace'], ['inbox', 'rosa'], ['reminders', 'rosa'], ['report', 'eddie'], ['reviews', 'eddie'], ['posts', 'eddie'], ['prospects', 'eddie'], ['brief', 'penny'], ['marks', 'penny'], ['list', 'hank'], ['notes', 'grace'], ['cleared', 'grace'], ['orders', 'grace'], ['accounts', 'penny'], ['cheques', 'penny']];
       const got = await Promise.all(want.map(([id, col]) => read(id, col)));
