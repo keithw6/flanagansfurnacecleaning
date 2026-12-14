@@ -1,0 +1,954 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Daily Tech Tool</title>
+<meta name="claude:search" content="A daily time clock and log for service technicians. A tech starts the day, sees the jobs booked for them, marks jobs done, logs upsells, photographs the odometer and receipts, and does a Monday truck inventory. The office sees hours, pay, bonuses, reimbursements, inventory and truck mileage. Like a punch clock, trip log and expense app in one.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#e9eaec,#141517);--card:light-dark(#ffffff,#1f2123);--ink:light-dark(#0c0d0e,#eceef0);--mute:light-dark(#5b6067,#a3a8ae);--line:light-dark(#cfd2d6,#33363a);--acc:#ff4f00;--acc-ink:#ffffff;--ok:light-dark(#0b7a3b,#46c27a);--warn:light-dark(#9a5b00,#f2b84b);--soft:light-dark(#f4f5f6,#191b1d)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.5 "Geist",system-ui,-apple-system,"Segoe UI",sans-serif;overflow-x:clip}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+h1,h2,h3{margin:0;line-height:1.1;font-weight:700}
+h2{font-size:22px}h3{font-size:17px}
+p{margin:0}
+.wrap{max-width:860px;margin:0 auto;padding:0 max(16px,env(safe-area-inset-left,0px)) 64px}
+header{background:var(--ink);color:var(--bg)}
+header .wrap{display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap;padding-block:14px;padding-bottom:14px}
+header b{font-size:18px;letter-spacing:.01em}
+header span{font-size:14px;opacity:.8}
+nav.tabs{display:flex;gap:6px;flex-wrap:wrap}
+nav.tabs button{border:1px solid color-mix(in srgb,var(--bg) 30%,transparent);background:transparent;color:var(--bg);border-radius:999px;padding:8px 16px;min-height:40px;font-weight:500}
+nav.tabs button[aria-pressed=true]{background:var(--acc);border-color:var(--acc);color:var(--acc-ink)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:18px;margin-top:16px}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:48px;padding:10px 20px;border-radius:10px;border:2px solid var(--ink);background:var(--ink);color:var(--bg);font-weight:700;font-size:16px}
+.btn.acc{background:var(--acc);border-color:var(--acc);color:var(--acc-ink)}
+.btn.ghost{background:transparent;color:var(--ink)}
+.btn.big{min-height:60px;font-size:19px;width:100%}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+a{color:var(--ink);text-decoration-color:var(--acc);text-underline-offset:3px}
+.link{background:none;border:0;padding:4px 0;color:var(--acc);font-weight:700;text-decoration:underline;min-height:32px}
+label{display:block;font-weight:500;font-size:14px;margin-bottom:4px;color:var(--mute)}
+input[type=text],input[type=number],input[type=date],select,textarea{width:100%;min-height:46px;border:1px solid var(--line);border-radius:10px;background:var(--soft);padding:10px 12px;font-size:16px}
+textarea{min-height:70px}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr));gap:12px}
+.mute{color:var(--mute);font-size:14px}
+.status{font-size:14px;color:var(--mute);min-height:1.5em;margin-top:8px}
+.warnbox{background:color-mix(in srgb,var(--warn) 14%,var(--card));border:1px solid color-mix(in srgb,var(--warn) 45%,transparent);border-radius:10px;padding:12px 14px;margin-top:12px;font-size:15px}
+.okbox{background:color-mix(in srgb,var(--ok) 12%,var(--card));border:1px solid color-mix(in srgb,var(--ok) 40%,transparent);border-radius:10px;padding:12px 14px;margin-top:12px;font-size:15px}
+[hidden]{display:none!important}
+/* the day instrument */
+.clock{background:var(--ink);color:var(--bg);border-radius:16px;padding:22px 20px 18px;margin-top:16px}
+.clock .top{display:flex;justify-content:space-between;align-items:flex-end;gap:12px;flex-wrap:wrap}
+.clock .read{font-size:clamp(52px,14vw,92px);font-weight:700;line-height:.95;font-variant-numeric:tabular-nums;letter-spacing:-.02em}
+.clock .state{font-size:16px;font-weight:500}
+.clock .state i{display:inline-block;width:10px;height:10px;border-radius:50%;background:var(--acc);margin-right:8px}
+.scale{position:relative;height:56px;margin:22px 0 6px}
+.scale .base{position:absolute;left:0;right:0;top:22px;height:2px;background:color-mix(in srgb,var(--bg) 35%,transparent)}
+.scale .span{position:absolute;top:16px;height:14px;background:color-mix(in srgb,var(--bg) 80%,transparent);border-radius:3px}
+.scale .brk{position:absolute;top:16px;height:14px;background:var(--ink);border-left:1px solid var(--bg);border-right:1px solid var(--bg)}
+.scale .tick{position:absolute;top:30px;width:1px;height:8px;background:color-mix(in srgb,var(--bg) 50%,transparent)}
+.scale .lab{position:absolute;top:38px;transform:translateX(-50%);font-size:13px;opacity:.75;font-variant-numeric:tabular-nums}
+.scale .ptr{position:absolute;top:2px;width:3px;height:34px;background:var(--acc);border-radius:2px;transform:translateX(-1px)}
+.clock .figs{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,120px),1fr));gap:10px;margin-top:10px}
+.clock .figs div{border-top:1px solid color-mix(in srgb,var(--bg) 30%,transparent);padding-top:8px}
+.clock .figs b{display:block;font-size:22px;font-variant-numeric:tabular-nums}
+.clock .figs span{font-size:13px;opacity:.75}
+.clock .acts{display:flex;gap:10px;flex-wrap:wrap;margin-top:16px}
+.clock .acts .btn{flex:1 1 160px;border-color:var(--bg)}
+.clock .acts .btn.ghost{color:var(--bg)}
+/* jobs */
+.job{border:1px solid var(--line);border-radius:12px;padding:14px;margin-top:12px;background:var(--card)}
+.job.done{border-color:var(--ok);background:color-mix(in srgb,var(--ok) 7%,var(--card))}
+.job .when{font-weight:700;font-size:18px;font-variant-numeric:tabular-nums}
+.job .cust{font-weight:700;font-size:17px;margin-top:2px}
+.job ul{margin:8px 0 0;padding-left:20px;font-size:15px}
+.job .up{color:var(--acc);font-weight:700}
+.job .ups{margin-top:10px;border-top:1px dashed var(--line);padding-top:8px;font-size:15px}
+.pill{display:inline-block;font-size:13px;font-weight:700;border-radius:999px;padding:2px 10px;background:var(--soft);border:1px solid var(--line)}
+.pill.ok{background:var(--ok);border-color:var(--ok);color:var(--card)}
+.pill.warn{background:var(--warn);border-color:var(--warn);color:var(--card)}
+/* lists and tables */
+.list{list-style:none;margin:10px 0 0;padding:0}
+.list li{display:flex;gap:12px;align-items:center;justify-content:space-between;padding:10px 0;border-bottom:1px solid var(--line);flex-wrap:wrap}
+.thumb{width:56px;height:56px;border-radius:8px;object-fit:cover;border:1px solid var(--line);background:var(--soft)}
+.photo{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+.photo img{width:96px;height:72px;object-fit:cover;border-radius:8px;border:1px solid var(--line)}
+.filebtn{position:relative;overflow:hidden}
+.filebtn input{position:absolute;inset:0;opacity:0;cursor:pointer}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:15px;font-variant-numeric:tabular-nums}
+th,td{text-align:left;padding:8px 8px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-size:13px;color:var(--mute);font-weight:500}
+td.n,th.n{text-align:right}
+tr.tot td{font-weight:700;border-bottom:2px solid var(--ink)}
+.inv{display:grid;grid-template-columns:1fr 90px;gap:8px 12px;align-items:center;margin-top:10px}
+.inv input{text-align:right}
+.invref{grid-column:1/-1;display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:0 0 6px}
+.invref figure{margin:0}.invref img{width:100%;aspect-ratio:5/4;object-fit:cover;border-radius:8px;border:1px solid var(--line);display:block}
+.invref figcaption{font-size:13px;color:var(--mute);margin-top:3px}
+.bar{height:10px;border-radius:5px;background:var(--soft);border:1px solid var(--line);overflow:hidden;margin-top:6px}
+.bar i{display:block;height:100%;background:var(--ink)}
+.bar i.due{background:var(--acc)}
+.big{font-size:28px;font-weight:700;font-variant-numeric:tabular-nums}
+dialog{border:0;border-radius:16px;padding:0;max-width:min(560px,94vw);width:100%;background:var(--card);color:var(--ink)}
+dialog::backdrop{background:rgb(0 0 0 / .5)}
+dialog .in{padding:20px}
+.edrow{display:grid;grid-template-columns:minmax(0,1fr) 90px 90px 44px;gap:8px;margin-top:8px;align-items:center}
+.edrow.t{grid-template-columns:minmax(0,1fr) 110px 120px 44px}
+.x{min-height:44px;border:1px solid var(--line);background:var(--soft);border-radius:10px;font-weight:700}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--mute)}.stack td:empty{display:none}.edrow.t{grid-template-columns:minmax(0,1fr) 90px;}}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+<header><div class="wrap">
+  <div><b>Daily Tech Tool</b><br><span id="hdate"></span></div>
+  <nav class="tabs" id="tabs" aria-label="Views">
+    <button type="button" data-v="day" aria-pressed="true">My day</button>
+    <button type="button" data-v="office" aria-pressed="false" hidden id="tab-office">Office</button>
+  </nav>
+</div></header>
+
+<div class="wrap">
+<p class="status" id="gstatus" role="status">Loading...</p>
+
+<!-- ============ TECH: first run ============ -->
+<section class="card" id="who" hidden>
+  <h2>Which tech are you?</h2>
+  <p class="mute" style="margin-top:6px">Pick your name as it appears in ServiceMonster. Your booked jobs are matched to it.</p>
+  <div style="margin-top:12px"><label for="who-sel">Your name</label><select id="who-sel"></select></div>
+  <div style="margin-top:10px" id="who-otherwrap" hidden><label for="who-other">Type it exactly as ServiceMonster shows it</label><input type="text" id="who-other" autocomplete="off"></div>
+  <div class="row" style="margin-top:14px"><button type="button" class="btn acc" id="who-save">That's me</button></div>
+</section>
+
+<!-- ============ TECH: my day ============ -->
+<section id="v-day" hidden>
+  <div class="clock" id="clock">
+    <div class="top">
+      <div><div class="state" id="ck-state"><i></i>Not started</div><div class="read" id="ck-read">0:00</div></div>
+      <div class="mute" style="color:inherit;opacity:.8;text-align:right" id="ck-who"></div>
+    </div>
+    <div class="scale" id="ck-scale" aria-hidden="true"></div>
+    <div class="figs">
+      <div><b id="f-jobs">0 of 0</b><span>jobs done</span></div>
+      <div><b id="f-rate">$25/h</b><span id="f-rate-l">today's rate</span></div>
+      <div><b id="f-pay">$0</b><span>pay so far</span></div>
+      <div><b id="f-km">-</b><span>km today</span></div>
+    </div>
+    <div class="acts" id="ck-acts"></div>
+  </div>
+  <p class="status" id="daystatus" role="status"></p>
+
+  <!-- end of day -->
+  <section class="card" id="endcard" hidden>
+    <h2>End your day</h2>
+    <div style="margin-top:12px"><label>Odometer at the end of the day</label>
+      <div class="photo"><span class="btn ghost filebtn">Take odometer photo<input type="file" accept="image/*" capture="environment" id="odo2-file"></span><img id="odo2-img" alt="End odometer photo" hidden></div>
+      <div style="margin-top:8px;max-width:240px"><label for="odo2">Reading (km)</label><input type="number" id="odo2" inputmode="numeric" min="0"></div>
+      <p class="status" id="odo2-st"></p>
+    </div>
+    <div id="endsum" style="margin-top:12px"></div>
+    <button type="button" class="btn acc big" id="endbtn" style="margin-top:12px">End my day</button>
+  </section>
+
+  <section class="card" id="sumcard" hidden>
+    <h2>Today's pay</h2>
+    <div class="scroll"><table id="paytable"></table></div>
+    <p class="mute" style="margin-top:8px">The office checks these numbers before payday.</p>
+  </section>
+
+  <!-- start of day -->
+  <section class="card" id="startcard" hidden>
+    <h2>Start your day</h2>
+    <div class="grid" style="margin-top:12px">
+      <div><label for="truck">Truck</label><select id="truck"></select></div>
+    </div>
+    <div class="warnbox" id="svcwarn" hidden></div>
+    <div class="warnbox" id="invneed" hidden><b>Monday truck check.</b> Count the consumables on the truck before you leave the shop. <button type="button" class="link" id="inv-open">Do the inventory</button></div>
+    <div class="okbox" id="invdone" hidden>Inventory done. <button type="button" class="link" id="inv-redo">Change it</button></div>
+    <div class="warnbox" id="invlow" hidden></div>
+    <div id="invany" hidden style="margin-top:12px"><button type="button" class="btn ghost" id="inv-any">Count the truck inventory</button><p class="mute" style="margin-top:4px;font-size:13px">Required on Mondays. You can also count any other day.</p></div>
+    <div style="margin-top:14px"><label>Odometer at the start of the day</label>
+      <div class="photo"><span class="btn ghost filebtn">Take odometer photo<input type="file" accept="image/*" capture="environment" id="odo1-file"></span><img id="odo1-img" alt="Start odometer photo" hidden></div>
+      <div style="margin-top:8px;max-width:240px"><label for="odo1">Reading (km)</label><input type="number" id="odo1" inputmode="numeric" min="0"></div>
+      <p class="status" id="odo1-st"></p>
+    </div>
+    <button type="button" class="btn acc big" id="startbtn" style="margin-top:12px">Start my day</button>
+  </section>
+
+  <!-- jobs -->
+  <section class="card" id="invcard" hidden>
+    <h2>Truck inventory</h2>
+    <div id="invcard-body" style="margin-top:8px"></div>
+    <button type="button" class="btn ghost" id="inv-later" style="margin-top:10px">Count the truck inventory</button>
+  </section>
+  <section class="card" id="jobscard">
+    <div class="row" style="justify-content:space-between"><h2>Today's jobs</h2><span class="mute" id="synced"></span></div>
+    <div id="jobs"></div>
+  </section>
+
+  <!-- receipts -->
+  <section class="card" id="reccard">
+    <div class="row" style="justify-content:space-between"><h2>Receipts</h2><button type="button" class="btn" id="rec-add">Add a receipt</button></div>
+    <p class="mute" style="margin-top:6px">Snap the receipt here, then hand the paper copy in to the office at the end of the day.</p>
+    <ul class="list" id="recs"></ul>
+  </section>
+
+</section>
+
+<!-- ============ OFFICE ============ -->
+<section id="v-office" hidden>
+  <nav class="row" style="margin-top:16px" aria-label="Office sections" id="otabs">
+    <button type="button" class="btn" data-o="today" aria-pressed="true">Today</button>
+    <button type="button" class="btn ghost" data-o="pay" aria-pressed="false">Payroll</button>
+    <button type="button" class="btn ghost" data-o="recs" aria-pressed="false">Receipts</button>
+    <button type="button" class="btn ghost" data-o="inv" aria-pressed="false">Inventory</button>
+    <button type="button" class="btn ghost" data-o="trucks" aria-pressed="false">Trucks</button>
+    <button type="button" class="btn ghost" data-o="set" aria-pressed="false">Settings</button>
+  </nav>
+  <div class="row" style="margin-top:12px" id="orange">
+    <div><label for="o-from">From</label><input type="date" id="o-from"></div>
+    <div><label for="o-to">To</label><input type="date" id="o-to"></div>
+    <button type="button" class="btn ghost" id="o-refresh" style="align-self:flex-end">Refresh</button>
+  </div>
+  <p class="status" id="ostatus" role="status"></p>
+  <section class="card" id="o-today"></section>
+  <section class="card" id="o-pay" hidden></section>
+  <section class="card" id="o-recs" hidden></section>
+  <section class="card" id="o-inv" hidden></section>
+  <section class="card" id="o-trucks" hidden></section>
+  <section class="card" id="o-set" hidden>
+    <h2>Settings</h2>
+    <h3 style="margin-top:18px">Pay rules</h3>
+    <div class="grid" style="margin-top:8px">
+      <div><label for="s-base">Base rate ($/h)</label><input type="number" id="s-base" min="0" step="0.5"></div>
+      <div><label for="s-high">Higher rate ($/h)</label><input type="number" id="s-high" min="0" step="0.5"></div>
+      <div><label for="s-thr">Jobs done for the higher rate</label><input type="number" id="s-thr" min="1"></div>
+      <div><label for="s-pct">Upsell bonus (% of upsell $)</label><input type="number" id="s-pct" min="0" step="0.5"></div>
+    </div>
+    <h3 style="margin-top:22px">Techs</h3>
+    <p class="mute">Names exactly as ServiceMonster shows them on jobs.</p>
+    <div id="s-techs"></div><button type="button" class="link" id="s-addtech">Add a tech</button>
+    <h3 style="margin-top:22px">Trucks</h3>
+    <p class="mute">Service interval is the km between oil changes or regular service.</p>
+    <div id="s-trucks"></div><button type="button" class="link" id="s-addtruck">Add a truck</button>
+    <h3 style="margin-top:22px">Truck consumables (Monday inventory)</h3>
+    <p class="mute">Full is how many a full truck carries. Refill at is the count where the tech must top up.</p>
+    <div id="s-cons"></div><button type="button" class="link" id="s-addcons">Add an item</button>
+    <div class="row" style="margin-top:18px"><button type="button" class="btn acc" id="s-save">Save settings</button><span class="status" id="s-st"></span></div>
+  </section>
+</section>
+</div>
+
+<!-- receipt dialog -->
+<dialog id="recdlg"><div class="in">
+  <h2 id="recdlg-h">Add a receipt</h2>
+  <div class="photo" style="margin-top:12px"><span class="btn ghost filebtn">Take receipt photo<input type="file" accept="image/*" capture="environment" id="r-file"></span><img id="r-img" alt="Receipt photo" hidden></div>
+  <p class="status" id="r-st"></p>
+  <div class="grid" style="margin-top:6px">
+    <div><label for="r-type">What for</label><select id="r-type"><option>Fuel</option><option>Parts</option><option>Supplies</option><option>Meals</option><option>Other</option></select></div>
+    <div><label for="r-amt">Total ($)</label><input type="number" id="r-amt" inputmode="decimal" min="0" step="0.01"></div>
+    <div id="r-litwrap"><label for="r-lit">Litres (fuel)</label><input type="number" id="r-lit" inputmode="decimal" min="0" step="0.01"></div>
+    <div><label for="r-ven">Store</label><input type="text" id="r-ven" autocomplete="off"></div>
+  </div>
+  <div style="margin-top:12px"><label for="r-paid">Paid with</label><select id="r-paid"><option value="company">Company card</option><option value="own">My own money (pay me back)</option></select></div>
+  <div style="margin-top:12px"><label for="r-note">Note (optional)</label><input type="text" id="r-note" autocomplete="off"></div>
+  <div class="row" style="margin-top:16px"><button type="button" class="btn acc" id="r-save">Save receipt</button><button type="button" class="btn ghost" id="r-cancel">Cancel</button><button type="button" class="link" id="r-del" hidden>Delete</button></div>
+</div></dialog>
+
+<!-- inventory dialog -->
+<dialog id="invdlg"><div class="in">
+  <h2>Truck inventory</h2>
+  <p class="mute" style="margin-top:6px">Open the consumables case and take one photo from above. The app estimates the counts; check them and fix any that are off.</p>
+  <div class="photo" style="margin-top:10px"><span class="btn ghost filebtn">Take photo of the case<input type="file" accept="image/*" capture="environment" id="inv-file"></span><img id="inv-img" alt="Consumables case photo" hidden></div>
+  <p class="status" id="inv-st" role="status" style="margin-top:6px"></p>
+  <div class="inv" id="invrows"></div>
+  <div style="margin-top:12px"><label for="inv-note">Anything the office should know?</label><input type="text" id="inv-note" autocomplete="off"></div>
+  <div class="row" style="margin-top:16px"><button type="button" class="btn acc" id="inv-save">Save inventory</button><button type="button" class="btn ghost" id="inv-cancel">Cancel</button></div>
+</div></dialog>
+
+<!-- upsell dialog -->
+<dialog id="updlg"><div class="in">
+  <h2>Add an upsell</h2>
+  <p class="mute" id="up-job" style="margin-top:6px"></p>
+  <div id="up-sugg" class="row" style="margin-top:10px"></div>
+  <div class="grid" style="margin-top:10px">
+    <div><label for="up-item">What you sold</label><input type="text" id="up-item" autocomplete="off" placeholder="Sanitizer, dryer vent cleaning..."></div>
+    <div><label for="up-amt">Amount ($)</label><input type="number" id="up-amt" inputmode="decimal" min="0" step="0.01"></div>
+  </div>
+  <div class="row" style="margin-top:16px"><button type="button" class="btn acc" id="up-save">Add upsell</button><button type="button" class="btn ghost" id="up-cancel">Cancel</button></div>
+</div></dialog>
+
+<script>
+{
+const $ = id => document.getElementById(id);
+const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const pad = n => String(n).padStart(2, "0");
+const dkey = d => d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate());
+const parseKey = k => { const [y, m, d] = k.split("-").map(Number); return new Date(y, m - 1, d); };
+const money = v => (v < 0 ? "-" : "") + "$" + Math.abs(v).toLocaleString("en-CA", {minimumFractionDigits: 2, maximumFractionDigits: 2});
+const money0 = v => "$" + Math.round(v).toLocaleString("en-CA");
+const hm = ms => { const m = Math.max(0, Math.round(ms / 60000)); return Math.floor(m / 60) + ":" + pad(m % 60); };
+const tfmt = iso => { const d = new Date(iso); return isNaN(d) ? "" : d.toLocaleTimeString("en-CA", {hour: "numeric", minute: "2-digit"}); };
+const uidMk = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+
+const DEFAULTS = {pay: {base: 25, high: 30, threshold: 4, upsellPct: 10}, techs: [], trucks: [], consumables: []};
+let db = null, user = null, uid = null, assets = null, sample = null, admin = false;
+let settings = JSON.parse(JSON.stringify(DEFAULTS)), settingsLoaded = false;
+let me = null;            // {smName}
+let today = dkey(new Date());
+let day = null;           // my day doc for today
+let sched = null;         // schedule/<today>
+let saving = Promise.resolve(), saveTimer = null;
+let view = "day";
+
+$("hdate").textContent = new Date().toLocaleDateString("en-CA", {weekday: "long", month: "long", day: "numeric", year: "numeric"});
+
+/* ---------- pay maths, shared by the tech and the office ---------- */
+function workedMs(d, now) {
+  if (!d || !d.start) return 0;
+  const end = d.end && d.end.at ? new Date(d.end.at) : (now || new Date());
+  let ms = end - new Date(d.start.at);
+  (d.breaks || []).forEach(b => { ms -= (b.to ? new Date(b.to) : (now || new Date())) - new Date(b.from); });
+  return Math.max(0, ms);
+}
+function payFor(d, now) {
+  const p = settings.pay, hours = workedMs(d, now) / 3600000;
+  const jobs = Object.values(d.jobs || {}).filter(j => j.done).length;
+  const rate = jobs >= p.threshold ? p.high : p.base;
+  const ups = Object.values(d.jobs || {}).reduce((a, j) => a + (j.upsells || []).reduce((b, u) => b + (+u.amount || 0), 0), 0);
+  const bonus = ups * p.upsellPct / 100;
+  const reimb = (d.receipts || []).filter(r => r.paidBy === "own").reduce((a, r) => a + (+r.amount || 0), 0);
+  const km = d.start && d.end && d.start.odo != null && d.end.odo != null ? Math.max(0, d.end.odo - d.start.odo) : null;
+  const wages = hours * rate;
+  return {hours, jobs, rate, wages, ups, bonus, reimb, km, total: wages + bonus + reimb};
+}
+
+/* ---------- photos ---------- */
+async function shrink(file) {
+  try {
+    const bmp = await createImageBitmap(file);
+    const k = Math.min(1, 1600 / Math.max(bmp.width, bmp.height));
+    const c = document.createElement("canvas"); c.width = Math.round(bmp.width * k); c.height = Math.round(bmp.height * k);
+    c.getContext("2d").drawImage(bmp, 0, 0, c.width, c.height);
+    return await new Promise(r => c.toBlob(b => r(b || file), "image/jpeg", 0.82));
+  } catch (e) { return file; }
+}
+async function upload(blob) {
+  if (!assets) return null;
+  const a = await assets.upload(blob);
+  return a && a.id ? a.id : null;
+}
+const blobUrl = id => id ? "/_blob/" + encodeURIComponent(id) : "";
+async function aiRead(blob, ask) {
+  if (!sample) return null;
+  try {
+    const lim = sample.limits ? await sample.limits() : null;
+    if (lim && !lim.images) return null;
+    const r = await sample(ask + "\nReturn JSON only, no other text.", {images: [blob], modelTier: "quick"});
+    const t = String(r.text || ""), a = t.indexOf("{"), b = t.lastIndexOf("}");
+    return a >= 0 && b > a ? JSON.parse(t.slice(a, b + 1)) : null;
+  } catch (e) { return null; }
+}
+async function aiReadMany(blobs, ask) {
+  if (!sample) return null;
+  try {
+    const lim = sample.limits ? await sample.limits() : null;
+    if (lim && !lim.images) return null;
+    const r = await sample(ask + "\nReturn JSON only, no other text.", {images: blobs});
+    const t = String(r.text || ""), a = t.indexOf("{"), b = t.lastIndexOf("}");
+    return a >= 0 && b > a ? JSON.parse(t.slice(a, b + 1)) : null;
+  } catch (e) { return null; }
+}
+let pendingInv = null, pendingSide = {};
+$("invrows").addEventListener("change", async e => {
+  const id = e.target.getAttribute && e.target.getAttribute("data-side"); if (!id) return;
+  const c = settings.consumables.find(x => x.id === id), f = e.target.files && e.target.files[0]; if (!c || !f) return;
+  const st = $("side-st-" + id); st.textContent = "Saving the photo...";
+  const blob = await shrink(f);
+  try { pendingSide[id] = await upload(blob); } catch (er) { pendingSide[id] = null; }
+  st.textContent = "Reading the stack height...";
+  const r = await aiRead(blob, "This is a side photo of a stack of thin flat metal sheets with a tape measure (inches) standing beside it. Read the height of the top of the stack on the tape measure, in inches, measured from the surface the stack sits on. Return {\"inches\": number or null, \"sure\": true or false}.");
+  const h = r && typeof r.inches === "number" && isFinite(r.inches) && r.inches >= 0 ? r.inches : null;
+  if (h == null) { st.textContent = "Could not read the height. Type the count."; e.target.value = ""; return; }
+  const n = Math.max(0, Math.round(h / c.sideFull * c.par));
+  $("inv-" + id).value = n;
+  st.textContent = "Stack about " + (Math.round(h * 100) / 100) + '" high, so about ' + n + "." + (r.sure === false ? " Not sure of the reading: check it." : " Check it before saving.");
+  e.target.value = "";
+});
+async function invFromPhoto(blob) {
+  const st = $("inv-st");
+  const refIds = [...new Set(settings.consumables.map(c => c.refFull).filter(Boolean))].slice(0, 2);
+  const refs = [];
+  for (const id of refIds) { try { const r = await fetch(blobUrl(id)); if (r.ok) refs.push(await r.blob()); } catch (e) {} }
+  st.textContent = "Estimating the counts from the photo...";
+  const items = settings.consumables.map(c => "- id \"" + c.id + "\": " + c.name + ". Full case holds " + c.par + (c.unit ? " " + c.unit : "") + "; refill at " + (c.min || 0) + ".").join("\n");
+  const ask = "You are checking a duct cleaning technician's truck consumables case. The FIRST image is the technician's photo of the case right now." +
+    (refs.length ? " The other image" + (refs.length > 1 ? "s show" : " shows") + " the same case when FULL, for comparison." : "") +
+    "\nEstimate how many of each item are in the FIRST image:\n" + items +
+    "\nHow to judge: plastic plugs sit in three small green bins, a full bin holds about 100, so judge each bin's fill and add them up. Metal patches are a flat stack of thin sheets; compare the stack height to the full photo (50 sheets). Count tape rolls and screw jars as whole items: a partly used roll or jar still counts as 1; only a missing one counts as 0. If an item is not visible or hidden, use null." +
+    "\nReturn {\"counts\": {\"<id>\": number or null}, \"notes\": \"one short sentence on anything uncertain\"}.";
+  const res = await aiReadMany([blob, ...refs], ask);
+  if (!res || !res.counts) { st.textContent = "Could not estimate from the photo. Type the counts."; return; }
+  let n = 0;
+  settings.consumables.forEach(c => { if (pendingSide[c.id] && $("inv-" + c.id).value !== "") return; const v = res.counts[c.id]; if (typeof v === "number" && isFinite(v) && v >= 0) { $("inv-" + c.id).value = Math.round(v * 100) / 100; n++; } });
+  st.textContent = n ? "Estimated " + n + " of " + settings.consumables.length + " items from the photo. Check each number before saving." + (res.notes ? " " + String(res.notes).slice(0, 200) : "") : "Could not read the items from the photo. Type the counts.";
+}
+$("inv-file").addEventListener("change", async e => {
+  const f = e.target.files && e.target.files[0]; if (!f) return;
+  const st = $("inv-st"), img = $("inv-img");
+  const blob = await shrink(f);
+  img.src = URL.createObjectURL(blob); img.hidden = false;
+  st.textContent = "Saving the photo...";
+  try { pendingInv = await upload(blob); } catch (er) { pendingInv = null; }
+  await invFromPhoto(blob);
+  e.target.value = "";
+});
+function wireOdo(n) {
+  $("odo" + n + "-file").addEventListener("change", async e => {
+    const f = e.target.files && e.target.files[0]; if (!f) return;
+    const st = $("odo" + n + "-st"), img = $("odo" + n + "-img");
+    const blob = await shrink(f);
+    img.src = URL.createObjectURL(blob); img.hidden = false;
+    st.textContent = "Saving the photo...";
+    try { pendingOdo[n] = await upload(blob); } catch (er) { pendingOdo[n] = null; }
+    st.textContent = pendingOdo[n] ? "Photo saved. Reading the odometer..." : "The photo could not be saved here. Type the reading.";
+    const r = await aiRead(blob, 'This is a photo of a vehicle odometer. Read the total distance in kilometres (ignore trip meters). Answer as {"km": number or null}.');
+    if (r && r.km != null && isFinite(+r.km)) { $("odo" + n).value = Math.round(+r.km); st.textContent = "Read " + Math.round(+r.km).toLocaleString("en-CA") + " km from the photo. Check it matches."; }
+    else if (pendingOdo[n]) st.textContent = "Photo saved. Type the reading.";
+    e.target.value = "";
+  });
+}
+const pendingOdo = {1: null, 2: null};
+wireOdo(1); wireOdo(2);
+
+/* ---------- saving my day ---------- */
+function dayRef(date) { return db.doc("logs/" + uid).collection("days").doc(date || today); }
+function saveDay() {
+  if (!db || !uid || !day) return;
+  day.updatedAt = Date.now(); day.tech = me ? me.smName : "";
+  const body = JSON.parse(JSON.stringify(day));
+  saving = saving.then(() => dayRef(day.date).set(body)).then(() => { $("daystatus").textContent = "Saved " + tfmt(new Date().toISOString()); })
+    .catch(e => { $("daystatus").textContent = e && e.code === "quota_exceeded" ? "Not saved: storage is full. Tell the office." : "Not saved yet. Check your connection; your next change tries again."; });
+  return saving;
+}
+function newDay() { return {date: today, tech: me ? me.smName : "", truckId: "", start: null, end: null, breaks: [], jobs: {}, receipts: [], inventory: null}; }
+
+/* ---------- the clock ---------- */
+function onBreak() { const b = day && (day.breaks || []).slice(-1)[0]; return !!(b && !b.to); }
+function drawScale() {
+  const el = $("ck-scale"), W0 = 6, W1 = 20, span = (W1 - W0) * 3600000;
+  const base = parseKey(today); base.setHours(W0, 0, 0, 0);
+  const pos = t => Math.min(100, Math.max(0, (new Date(t) - base) / span * 100));
+  let h = '<div class="base"></div>';
+  for (let i = W0; i <= W1; i += 2) { const p = (i - W0) / (W1 - W0) * 100; h += '<div class="tick" style="left:' + p + '%"></div><div class="lab" style="left:' + p + '%">' + (i > 12 ? i - 12 : i) + (i >= 12 ? "p" : "a") + '</div>'; }
+  if (day && day.start) {
+    const a = pos(day.start.at), b = pos(day.end ? day.end.at : new Date());
+    h += '<div class="span" style="left:' + a + '%;width:' + Math.max(0.6, b - a) + '%"></div>';
+    (day.breaks || []).forEach(x => { const s = pos(x.from), e = pos(x.to || new Date()); h += '<div class="brk" style="left:' + s + '%;width:' + Math.max(0.4, e - s) + '%"></div>'; });
+  }
+  if (!day || !day.end) h += '<div class="ptr" style="left:' + pos(new Date()) + '%"></div>';
+  el.innerHTML = h;
+}
+function myJobs() { return (sched && sched.jobs || []).filter(j => me && (j.techs || []).some(t => t.toLowerCase() === me.smName.toLowerCase())); }
+function drawClock() {
+  const p = payFor(day || {}), started = day && day.start, ended = day && day.end;
+  $("ck-read").textContent = hm(workedMs(day));
+  $("ck-state").innerHTML = "<i></i>" + esc(!started ? "Not started" : ended ? "Day ended at " + tfmt(day.end.at) : onBreak() ? "On break" : "On the clock since " + tfmt(day.start.at));
+  $("ck-state").querySelector("i").style.background = started && !ended && !onBreak() ? "var(--acc)" : "color-mix(in srgb,var(--bg) 45%,transparent)";
+  $("f-jobs").textContent = p.jobs + " of " + myJobs().length;
+  $("f-rate").textContent = "$" + p.rate + "/h";
+  const left = settings.pay.threshold - p.jobs;
+  $("f-rate-l").textContent = left > 0 && settings.pay.high > settings.pay.base ? left + " more job" + (left > 1 ? "s" : "") + " for $" + settings.pay.high + "/h" : "today's rate";
+  $("f-pay").textContent = money0(p.wages + p.bonus);
+  $("f-km").textContent = p.km != null ? p.km.toLocaleString("en-CA") : "-";
+  const acts = $("ck-acts"); acts.innerHTML = "";
+  const add = (txt, cls, fn) => { const b = document.createElement("button"); b.type = "button"; b.className = "btn " + cls; b.textContent = txt; b.addEventListener("click", fn); acts.appendChild(b); };
+  if (started && !ended) {
+    add(onBreak() ? "End break" : "Start unpaid break", "ghost", toggleBreak);
+    const endOpen = !$("endcard").hidden;
+    add(endOpen ? "Not yet, keep working" : "End my day", endOpen ? "ghost" : "acc", () => {
+      const open = $("endcard").hidden;
+      $("endcard").hidden = !open; drawClock();
+      if (open) { renderEndSum(); $("odo2-st").textContent = ""; try { $("endcard").scrollIntoView({block: "nearest"}); } catch (e) {} }
+    });
+  }
+  drawScale();
+}
+function toggleBreak() {
+  if (!day || !day.start || day.end) return;
+  day.breaks = day.breaks || [];
+  if (onBreak()) day.breaks[day.breaks.length - 1].to = new Date().toISOString(); else day.breaks.push({from: new Date().toISOString(), to: null});
+  saveDay(); renderDay();
+}
+
+/* ---------- my day ---------- */
+function truckById(id) { return settings.trucks.find(t => t.id === id); }
+function renderDay() {
+  if (!me) return;
+  $("ck-who").textContent = me.smName;
+  const started = day && day.start, ended = day && day.end;
+  $("startcard").hidden = !!started;
+  $("endcard").hidden = !started || !!ended || $("endcard").hidden;
+  if (!started) {
+    const sel = $("truck"), cur = sel.value || (day && day.truckId) || lastTruck;
+    sel.innerHTML = '<option value="">Choose a truck</option>' + settings.trucks.map(t => '<option value="' + esc(t.id) + '">' + esc(t.name) + '</option>').join("");
+    if (cur && truckById(cur)) sel.value = cur;
+    const monday = parseKey(today).getDay() === 1, invd = day && day.inventory;
+    $("invneed").hidden = !(monday && !invd && settings.consumables.length);
+    $("invdone").hidden = !invd;
+    $("invany").hidden = !!(monday || invd || !settings.consumables.length);
+    const low = invd ? lowItems(day.inventory.counts) : [];
+    $("invlow").hidden = !low.length;
+    $("invlow").innerHTML = low.length ? "<b>Top up before you leave the shop.</b><br>" + low.map(x => esc(x.c.name) + ": " + esc(x.n) + " left, fill to " + esc(x.c.par) + " (add " + esc(Math.max(0, x.c.par - x.n)) + ")").join("<br>") : "";
+    truckWarn();
+  }
+  { const ic = $("invcard"), inv = day && day.inventory;
+    ic.hidden = !started || !settings.consumables.length;
+    if (!ic.hidden) {
+      const low = inv ? lowItems(inv.counts) : [];
+      $("invcard-body").innerHTML = !inv ? '<p class="mute">Not counted today. You can count it now.</p>'
+        : low.length ? '<div class="warnbox" style="margin-top:0"><b>Counted. Top up:</b><br>' + low.map(x => esc(x.c.name) + ": " + esc(x.n) + " left, fill to " + esc(x.c.par)).join("<br>") + '</div>'
+        : '<div class="okbox" style="margin-top:0">Counted today. Everything is above its refill level.</div>';
+      $("inv-later").textContent = inv ? "Change the count" : "Count the truck inventory";
+    } }
+  renderJobs(); renderRecs(); drawClock();
+  if (ended) renderPayTable(); $("sumcard").hidden = !ended;
+  if (started && !ended) renderEndSum();
+}
+let lastTruck = "";
+function truckWarn() {
+  const t = truckById($("truck").value), w = $("svcwarn");
+  if (!t || !t.serviceEvery || t.lastOdo == null) { w.hidden = true; return; }
+  const left = (t.lastServiceKm || 0) + t.serviceEvery - t.lastOdo;
+  w.hidden = left > 500;
+  w.textContent = left <= 0 ? t.name + " is " + Math.abs(left).toLocaleString("en-CA") + " km past its service. Tell the office." : t.name + " is due for service in about " + left.toLocaleString("en-CA") + " km.";
+}
+$("truck").addEventListener("change", truckWarn);
+$("startbtn").addEventListener("click", async () => {
+  const truckId = $("truck").value, odo = parseFloat($("odo1").value);
+  if (settings.trucks.length && !truckId) { $("odo1-st").textContent = "Choose your truck first."; return; }
+  if (!isFinite(odo)) { $("odo1-st").textContent = "Enter the odometer reading (take the photo, then check the number)."; $("odo1").focus(); return; }
+  if (!$("invneed").hidden && !confirmInvSkip) { $("odo1-st").textContent = "Do the Monday inventory first."; return; }
+  day = day || newDay();
+  day.truckId = truckId; day.start = {at: new Date().toISOString(), odo: Math.round(odo), photo: pendingOdo[1] || null};
+  saveDay(); renderDay(); window.scrollTo({top: 0, behavior: "smooth"});
+});
+let confirmInvSkip = false;
+$("endbtn").addEventListener("click", () => {
+  const odo = parseFloat($("odo2").value);
+  if (!isFinite(odo)) { $("odo2-st").textContent = "Enter the end odometer reading."; $("odo2").focus(); return; }
+  if (day.start && odo < day.start.odo) { $("odo2-st").textContent = "That is lower than this morning's reading (" + day.start.odo + "). Check it."; return; }
+  if (onBreak()) day.breaks[day.breaks.length - 1].to = new Date().toISOString();
+  day.end = {at: new Date().toISOString(), odo: Math.round(odo), photo: pendingOdo[2] || null};
+  saveDay(); $("endcard").hidden = true; renderDay(); window.scrollTo({top: 0, behavior: "smooth"});
+});
+function renderEndSum() {
+  const p = payFor(day), own = (day.receipts || []).filter(r => r.paidBy === "own").length, paper = (day.receipts || []).length;
+  $("endsum").innerHTML = '<p>' + esc(p.jobs + " jobs done, " + hm(workedMs(day)) + " worked at $" + p.rate + "/h.") + '</p>' +
+    (paper ? '<div class="warnbox">Hand in ' + paper + ' paper receipt' + (paper > 1 ? "s" : "") + ' to the office' + (own ? ", " + own + " to be paid back to you" : "") + '.</div>' : "");
+}
+function renderPayTable() {
+  const p = payFor(day);
+  const rows = [["Hours worked", hm(workedMs(day))], ["Jobs done", String(p.jobs)], ["Rate", "$" + p.rate + "/h"], ["Wages", money(p.wages)], ["Upsells sold", money(p.ups)], ["Upsell bonus (" + settings.pay.upsellPct + "%)", money(p.bonus)], ["Paid back to you", money(p.reimb)], ["Total for today", money(p.total)]];
+  if (p.km != null) rows.splice(2, 0, ["Km driven", p.km.toLocaleString("en-CA")]);
+  $("paytable").innerHTML = rows.map((r, i) => '<tr' + (i === rows.length - 1 ? ' class="tot"' : "") + '><td>' + esc(r[0]) + '</td><td class="n">' + esc(r[1]) + '</td></tr>').join("");
+}
+
+/* jobs */
+function renderJobs() {
+  const box = $("jobs"), list = myJobs();
+  $("synced").textContent = sched && sched.syncedAt ? "From ServiceMonster at " + tfmt(sched.syncedAt) : "";
+  if (!sched) { box.innerHTML = '<p class="mute" style="margin-top:10px">No jobs have come in from ServiceMonster for today yet.</p>'; return; }
+  if (!list.length) { box.innerHTML = '<p class="mute" style="margin-top:10px">No jobs are booked for ' + esc(me.smName) + ' today.</p>'; return; }
+  box.innerHTML = list.map(j => {
+    const st = (day && day.jobs && day.jobs[j.jobID]) || {}, ups = st.upsells || [];
+    const q = encodeURIComponent([j.address, j.city].filter(Boolean).join(", "));
+    return '<article class="job' + (st.done ? " done" : "") + '" data-j="' + esc(j.jobID) + '">' +
+      '<div class="row" style="justify-content:space-between"><span class="when">' + esc(tfmt(j.start)) + (j.end ? " to " + esc(tfmt(j.end)) : "") + '</span>' + (st.done ? '<span class="pill ok">Done</span>' : "") + '</div>' +
+      '<div class="cust">' + esc(j.customer || "Customer") + '</div>' +
+      '<div>' + (q ? '<a href="https://www.google.com/maps/search/?api=1&query=' + q + '">' + esc([j.address, j.city].filter(Boolean).join(", ")) + '</a>' : "") + (j.phone ? ' <span class="mute">| ' + esc(j.phone) + '</span>' : "") + '</div>' +
+      (j.items && j.items.length ? '<ul>' + j.items.map(i => '<li>' + esc(i.name) + (i.desc && i.desc !== i.name ? ' <span class="mute">' + esc(i.desc) + '</span>' : "") + (i.upsale ? ' <span class="up">upsell</span>' : "") + '</li>').join("") + '</ul>' : "") +
+      (j.note ? '<p class="mute" style="margin-top:6px">Note: ' + esc(j.note) + '</p>' : "") +
+      (j.orderNumber ? '<p class="mute">Work order ' + esc(j.orderNumber) + '</p>' : "") +
+      (ups.length ? '<div class="ups">' + ups.map((u, k) => '<div class="row" style="justify-content:space-between"><span>Upsell: ' + esc(u.item) + ' ' + esc(money(+u.amount || 0)) + '</span><button type="button" class="link" data-rmup="' + k + '">Remove</button></div>').join("") + '</div>' : "") +
+      '<div class="row" style="margin-top:10px">' +
+      '<button type="button" class="btn ' + (st.done ? "ghost" : "acc") + '" data-done="1">' + (st.done ? "Not done" : "Mark job done") + '</button>' +
+      '<button type="button" class="btn ghost" data-up="1">Add upsell</button></div></article>';
+  }).join("");
+}
+$("jobs").addEventListener("click", e => {
+  const art = e.target.closest(".job"); if (!art) return;
+  const id = art.getAttribute("data-j");
+  if (!day || !day.start) { $("daystatus").textContent = "Start your day first."; window.scrollTo({top: 0, behavior: "smooth"}); return; }
+  day.jobs = day.jobs || {}; const st = day.jobs[id] = day.jobs[id] || {done: false, upsells: []};
+  if (e.target.closest("[data-done]")) { st.done = !st.done; st.doneAt = st.done ? new Date().toISOString() : null; saveDay(); renderDay(); }
+  else if (e.target.closest("[data-up]")) openUpsell(id);
+  else if (e.target.closest("[data-rmup]")) { st.upsells.splice(+e.target.getAttribute("data-rmup"), 1); saveDay(); renderDay(); }
+});
+let upJob = null;
+function openUpsell(id) {
+  upJob = id; const j = myJobs().find(x => x.jobID === id) || {};
+  $("up-job").textContent = (j.customer || "") + (j.start ? ", " + tfmt(j.start) : "");
+  $("up-item").value = ""; $("up-amt").value = "";
+  const sug = (j.items || []).filter(i => i.upsale);
+  $("up-sugg").innerHTML = sug.map((i, k) => '<button type="button" class="btn ghost" data-s="' + k + '">' + esc(i.name + " " + money(i.total)) + '</button>').join("");
+  $("up-sugg").onclick = ev => { const b = ev.target.closest("[data-s]"); if (!b) return; const i = sug[+b.getAttribute("data-s")]; $("up-item").value = i.name; $("up-amt").value = i.total; };
+  $("updlg").showModal(); $("up-item").focus();
+}
+$("up-cancel").addEventListener("click", () => $("updlg").close());
+$("up-save").addEventListener("click", () => {
+  const item = $("up-item").value.trim(), amt = parseFloat($("up-amt").value);
+  if (!item || !isFinite(amt)) return;
+  const st = day.jobs[upJob] = day.jobs[upJob] || {done: false, upsells: []};
+  st.upsells = st.upsells || []; st.upsells.push({item, amount: Math.round(amt * 100) / 100, at: new Date().toISOString()});
+  $("updlg").close(); saveDay(); renderDay();
+});
+
+/* receipts */
+let recEdit = null, recPhoto = null;
+function renderRecs() {
+  const ul = $("recs"), rs = (day && day.receipts) || [];
+  ul.innerHTML = rs.length ? rs.map((r, k) => '<li><div class="row">' + (r.photo ? '<img class="thumb" alt="" src="' + esc(blobUrl(r.photo)) + '">' : "") +
+    '<div><b>' + esc(r.type) + " " + esc(money(+r.amount || 0)) + '</b><br><span class="mute">' + esc([r.vendor, r.litres ? r.litres + " L" : "", r.paidBy === "own" ? "pay me back" : "company card", tfmt(r.at)].filter(Boolean).join(" | ")) + '</span></div></div>' +
+    '<button type="button" class="link" data-rec="' + k + '">Edit</button></li>').join("") : '<li class="mute">No receipts today.</li>';
+}
+$("recs").addEventListener("click", e => { const b = e.target.closest("[data-rec]"); if (b) openRec(+b.getAttribute("data-rec")); });
+function openRec(k) {
+  if (!day || !day.start) { $("daystatus").textContent = "Start your day first."; window.scrollTo({top: 0, behavior: "smooth"}); return; }
+  recEdit = k; const r = k != null ? day.receipts[k] : {type: "Fuel", paidBy: "company"};
+  recPhoto = r.photo || null;
+  $("recdlg-h").textContent = k != null ? "Edit receipt" : "Add a receipt";
+  $("r-type").value = r.type || "Fuel"; $("r-amt").value = r.amount != null ? r.amount : ""; $("r-lit").value = r.litres || ""; $("r-ven").value = r.vendor || ""; $("r-paid").value = r.paidBy || "company"; $("r-note").value = r.note || "";
+  $("r-img").hidden = !recPhoto; if (recPhoto) $("r-img").src = blobUrl(recPhoto);
+  $("r-st").textContent = ""; $("r-del").hidden = k == null; litWrap();
+  $("recdlg").showModal();
+}
+function litWrap() { $("r-litwrap").hidden = $("r-type").value !== "Fuel"; }
+$("r-type").addEventListener("change", litWrap);
+$("rec-add").addEventListener("click", () => openRec(null));
+$("r-cancel").addEventListener("click", () => $("recdlg").close());
+$("r-file").addEventListener("change", async e => {
+  const f = e.target.files && e.target.files[0]; if (!f) return;
+  const blob = await shrink(f); $("r-img").src = URL.createObjectURL(blob); $("r-img").hidden = false;
+  $("r-st").textContent = "Saving the photo...";
+  try { recPhoto = await upload(blob); } catch (er) { recPhoto = null; }
+  $("r-st").textContent = recPhoto ? "Photo saved. Reading the receipt..." : "The photo could not be saved here. Fill in the details.";
+  const r = await aiRead(blob, 'This is a photo of a store receipt. Read it and answer as {"store": string, "total": number, "litres": number or null (fuel litres if it is a fuel receipt), "kind": "Fuel" | "Parts" | "Supplies" | "Meals" | "Other"}.');
+  if (r) {
+    if (r.total != null && isFinite(+r.total)) $("r-amt").value = (+r.total).toFixed(2);
+    if (r.store) $("r-ven").value = String(r.store).slice(0, 80);
+    if (r.kind && ["Fuel","Parts","Supplies","Meals","Other"].includes(r.kind)) $("r-type").value = r.kind;
+    if (r.litres != null && isFinite(+r.litres)) $("r-lit").value = (+r.litres).toFixed(2);
+    litWrap(); $("r-st").textContent = "Filled in from the photo. Check the numbers.";
+  } else if (recPhoto) $("r-st").textContent = "Photo saved. Fill in the details.";
+  e.target.value = "";
+});
+$("r-save").addEventListener("click", () => {
+  const amt = parseFloat($("r-amt").value);
+  if (!isFinite(amt)) { $("r-st").textContent = "Enter the total."; $("r-amt").focus(); return; }
+  const old = recEdit != null ? day.receipts[recEdit] : null;
+  const r = {id: old ? old.id : uidMk(), at: old ? old.at : new Date().toISOString(), type: $("r-type").value, amount: Math.round(amt * 100) / 100,
+    litres: $("r-type").value === "Fuel" && isFinite(parseFloat($("r-lit").value)) ? Math.round(parseFloat($("r-lit").value) * 100) / 100 : null,
+    vendor: $("r-ven").value.trim(), paidBy: $("r-paid").value, note: $("r-note").value.trim(), photo: recPhoto || null};
+  day.receipts = day.receipts || [];
+  if (recEdit != null) day.receipts[recEdit] = r; else day.receipts.push(r);
+  $("recdlg").close(); saveDay(); renderDay();
+});
+$("r-del").addEventListener("click", () => { if (recEdit == null) return; day.receipts.splice(recEdit, 1); $("recdlg").close(); saveDay(); renderDay(); });
+
+/* inventory */
+const hasMin = c => typeof c.min === "number" && isFinite(c.min);
+function lowItems(counts) { return settings.consumables.filter(c => hasMin(c) && counts && counts[c.id] != null && counts[c.id] <= c.min).map(c => ({c, n: counts[c.id]})); }
+function sideBtn(c) {
+  if (!(c.sideFull > 0)) return "";
+  return '<div class="invref" style="grid-template-columns:1fr"><div><span class="btn ghost filebtn">Side photo of the ' + esc(c.name.split(" (")[0].toLowerCase()) + ' stack<input type="file" accept="image/*" capture="environment" data-side="' + esc(c.id) + '"></span><p class="mute" style="margin-top:4px;font-size:13px">Move the tape off, stand a tape measure beside the stack, and shoot from the side at stack level. A full stack of ' + esc(c.par) + ' is about ' + esc(c.sideFull) + '" high.</p><p class="status" id="side-st-' + esc(c.id) + '" role="status"></p></div></div>';
+}
+function refPics(c) {
+  const f = (id, cap) => id && /^[a-f0-9]{16,64}$/.test(id) ? '<figure><img src="/_blob/' + id + '" alt="' + esc(cap) + '" loading="lazy"><figcaption>' + esc(cap) + '</figcaption></figure>' : "";
+  const h = f(c.refFull, "Full: " + c.par) + f(c.refMin, "Refill at: " + c.min);
+  return h ? '<div class="invref">' + h + '</div>' : "";
+}
+function parText(c) { return !hasMin(c) ? "par " + c.par : c.min === 0 ? "full " + c.par + ", restock only when none left" : "full " + c.par + ", refill at " + c.min; }
+function openInv() {
+  const cur = (day && day.inventory && day.inventory.counts) || {};
+  $("invrows").innerHTML = settings.consumables.map(c => '<label for="inv-' + esc(c.id) + '" style="margin:0;color:var(--ink);font-size:16px">' + esc(c.name) + ' <span class="mute">(' + esc(parText(c)) + (c.unit ? " " + esc(c.unit) : "") + ')</span></label><input type="number" min="0" step="any" inputmode="decimal" id="inv-' + esc(c.id) + '" value="' + esc(cur[c.id] != null ? cur[c.id] : "") + '">' + refPics(c) + sideBtn(c)).join("");
+  $("inv-note").value = (day && day.inventory && day.inventory.note) || "";
+  pendingInv = (day && day.inventory && day.inventory.photo) || null; pendingSide = Object.assign({}, (day && day.inventory && day.inventory.sidePhotos) || {});
+  $("inv-st").textContent = ""; const ii = $("inv-img"); if (pendingInv) { ii.src = blobUrl(pendingInv); ii.hidden = false; } else { ii.hidden = true; ii.removeAttribute("src"); }
+  $("invdlg").showModal();
+}
+$("inv-open").addEventListener("click", openInv);
+$("inv-any").addEventListener("click", openInv);
+$("inv-later").addEventListener("click", openInv);
+$("inv-redo").addEventListener("click", openInv);
+$("inv-cancel").addEventListener("click", () => $("invdlg").close());
+$("inv-save").addEventListener("click", () => {
+  const counts = {}; let miss = 0;
+  settings.consumables.forEach(c => { const v = parseFloat($("inv-" + c.id).value); if (isFinite(v)) counts[c.id] = v; else miss++; });
+  if (miss && !$("inv-note").value.trim()) { $("inv-note").focus(); $("inv-note").placeholder = "Some counts are blank: say why"; return; }
+  day = day || newDay(); day.truckId = $("truck").value || day.truckId;
+  day.inventory = {at: new Date().toISOString(), counts, note: $("inv-note").value.trim(), photo: pendingInv || null, sidePhotos: pendingSide, truckId: $("truck").value || day.truckId || ""};
+  $("invdlg").close(); saveDay(); renderDay();
+});
+
+/* first run: who am I */
+function renderWho() {
+  const names = new Set(settings.techs.map(t => t.name));
+  (sched && sched.jobs || []).forEach(j => (j.techs || []).forEach(t => names.add(t)));
+  $("who-sel").innerHTML = [...names].sort().map(n => '<option>' + esc(n) + '</option>').join("") + '<option value="__other">Someone else...</option>';
+  $("who-otherwrap").hidden = $("who-sel").value !== "__other";
+}
+$("who-sel").addEventListener("change", () => { $("who-otherwrap").hidden = $("who-sel").value !== "__other"; });
+$("who-save").addEventListener("click", async () => {
+  const name = $("who-sel").value === "__other" ? $("who-other").value.trim() : $("who-sel").value;
+  if (!name) return;
+  me = {smName: name};
+  try { await db.doc("logs/" + uid).set({smName: name, updatedAt: Date.now()}); } catch (e) { $("gstatus").textContent = "Could not save your name. Ask the office to give you Contributor access to this app."; return; }
+  $("who").hidden = true; showView("day");
+});
+
+/* ---------- office ---------- */
+let oTab = "today", oData = null;
+function defaultRange() { const t = parseKey(today), dow = (t.getDay() + 6) % 7, mon = new Date(t); mon.setDate(t.getDate() - dow); $("o-from").value = dkey(mon); $("o-to").value = today; }
+async function loadOffice() {
+  const from = $("o-from").value, to = $("o-to").value;
+  $("ostatus").textContent = "Loading...";
+  try {
+    const techs = await db.collection("logs").get();
+    const people = techs.docs.filter(d => d.exists).map(d => ({uid: d.id, smName: (d.data() || {}).smName || "Unnamed tech"}));
+    const invFrom = dkey(new Date(parseKey(from).getTime() - 14 * 864e5));
+    const days = [];
+    for (const p of people) {
+      const s = await db.doc("logs/" + p.uid).collection("days").where("date", ">=", from < invFrom ? from : invFrom).get();
+      s.docs.forEach(d => { const x = d.data(); if (x) days.push(Object.assign({uid: p.uid, who: p.smName}, JSON.parse(JSON.stringify(x)))); });
+    }
+    const offSnap = await db.collection("office").get();
+    const office = {}; offSnap.docs.forEach(d => { office[d.id] = JSON.parse(JSON.stringify(d.data() || {})); });
+    oData = {from, to, people, days, office, all: days, inRange: days.filter(d => d.date >= from && d.date <= to)};
+    $("ostatus").textContent = "Updated " + tfmt(new Date().toISOString()) + ".";
+  } catch (e) { $("ostatus").textContent = "Could not load the techs' days. Only the app owner and editors can see the office view."; oData = null; }
+  renderOffice();
+}
+function oKey(d) { return d.uid + "_" + d.date; }
+function renderOffice() {
+  ["today","pay","recs","inv","trucks","set"].forEach(t => { $("o-" + t).hidden = t !== oTab; });
+  document.querySelectorAll("#otabs [data-o]").forEach(b => { const on = b.getAttribute("data-o") === oTab; b.setAttribute("aria-pressed", String(on)); b.className = "btn" + (on ? "" : " ghost"); });
+  $("orange").hidden = oTab === "set" || oTab === "today";
+  if (oTab === "set") { renderSettings(); return; }
+  if (!oData) return;
+  ({today: oToday, pay: oPay, recs: oRecs, inv: oInv, trucks: oTrucks})[oTab]();
+}
+function oToday() {
+  const ds = oData.all.filter(d => d.date === today);
+  const names = new Set(oData.people.map(p => p.smName));
+  let h = '<h2>Today</h2>';
+  if (!oData.people.length) h += '<p class="mute" style="margin-top:8px">No tech has opened the app yet. Share it with each tech as a Contributor; they pick their name the first time.</p>';
+  h += '<div class="scroll" style="margin-top:10px"><table class="stack"><thead><tr><th>Tech</th><th>Status</th><th class="n">Hours</th><th class="n">Jobs</th><th class="n">Km</th><th class="n">Receipts</th></tr></thead><tbody>';
+  oData.people.forEach(p => {
+    const d = ds.find(x => x.uid === p.uid), pay = d ? payFor(d) : null, booked = (sched && sched.jobs || []).filter(j => (j.techs || []).some(t => t.toLowerCase() === p.smName.toLowerCase())).length;
+    const st = !d || !d.start ? "Not started" : d.end ? "Done at " + tfmt(d.end.at) : ((d.breaks || []).slice(-1)[0] || {}).to === null ? "On break" : "Working since " + tfmt(d.start.at);
+    const truck = d && truckById(d.truckId);
+    h += '<tr><td><b>' + esc(p.smName) + '</b>' + (truck ? '<br><span class="mute">' + esc(truck.name) + '</span>' : "") + '</td><td>' + esc(st) + (parseKey(today).getDay() === 1 ? (d && d.inventory ? ' <span class="pill ok">Inventory done</span>' : ' <span class="pill warn">No inventory</span>') : "") + '</td><td class="n">' + (d ? hm(workedMs(d)) : "-") + '</td><td class="n">' + (pay ? pay.jobs : 0) + " of " + booked + '</td><td class="n">' + (pay && pay.km != null ? pay.km : "-") + '</td><td class="n">' + (d ? (d.receipts || []).length : 0) + '</td></tr>';
+  });
+  h += '</tbody></table></div>';
+  const unbooked = (sched && sched.jobs || []).filter(j => !(j.techs || []).some(t => [...names].some(n => n.toLowerCase() === t.toLowerCase())));
+  if (unbooked.length) h += '<p class="mute" style="margin-top:10px">' + unbooked.length + ' of today\'s ServiceMonster jobs belong to techs who have not opened the app.</p>';
+  h += '<p class="mute" style="margin-top:10px">' + (sched && sched.syncedAt ? "Jobs last loaded from ServiceMonster at " + esc(tfmt(sched.syncedAt)) : "No jobs loaded from ServiceMonster for today yet.") + '</p>';
+  $("o-today").innerHTML = h;
+}
+function oPay() {
+  const rows = oData.inRange.slice().sort((a, b) => a.who.localeCompare(b.who) || a.date.localeCompare(b.date));
+  let h = '<h2>Payroll</h2><p class="mute" style="margin-top:6px">' + esc(oData.from + " to " + oData.to) + '. Rate is $' + settings.pay.high + '/h on days with ' + settings.pay.threshold + '+ jobs done, otherwise $' + settings.pay.base + '/h. Upsell bonus ' + settings.pay.upsellPct + '%.</p>';
+  if (!rows.length) { $("o-pay").innerHTML = h + '<p class="mute" style="margin-top:10px">No days logged in this range.</p>'; return; }
+  h += '<div class="scroll" style="margin-top:10px"><table class="stack"><thead><tr><th>Tech</th><th>Day</th><th class="n">Hours</th><th class="n">Jobs</th><th class="n">Rate</th><th class="n">Wages</th><th class="n">Bonus</th><th class="n">Pay back</th><th class="n">Total</th></tr></thead><tbody>';
+  const tot = {}; const csv = [["Tech","Date","Hours","Jobs","Rate","Wages","Upsells","Bonus","Reimbursements","Total"]];
+  rows.forEach(d => {
+    const p = payFor(d), t = tot[d.who] = tot[d.who] || {h: 0, w: 0, b: 0, r: 0, t: 0, j: 0};
+    t.h += p.hours; t.w += p.wages; t.b += p.bonus; t.r += p.reimb; t.t += p.total; t.j += p.jobs;
+    h += '<tr><td>' + esc(d.who) + '</td><td>' + esc(parseKey(d.date).toLocaleDateString("en-CA", {weekday: "short", month: "short", day: "numeric"})) + (d.start && !d.end ? ' <span class="pill warn">Open</span>' : "") + '</td><td class="n">' + p.hours.toFixed(2) + '</td><td class="n">' + p.jobs + '</td><td class="n">$' + p.rate + '</td><td class="n">' + money(p.wages) + '</td><td class="n">' + money(p.bonus) + '</td><td class="n">' + money(p.reimb) + '</td><td class="n">' + money(p.total) + '</td></tr>';
+    csv.push([d.who, d.date, p.hours.toFixed(2), p.jobs, p.rate, p.wages.toFixed(2), p.ups.toFixed(2), p.bonus.toFixed(2), p.reimb.toFixed(2), p.total.toFixed(2)]);
+  });
+  Object.keys(tot).forEach(k => { const t = tot[k]; h += '<tr class="tot"><td>' + esc(k) + ' total</td><td></td><td class="n">' + t.h.toFixed(2) + '</td><td class="n">' + t.j + '</td><td></td><td class="n">' + money(t.w) + '</td><td class="n">' + money(t.b) + '</td><td class="n">' + money(t.r) + '</td><td class="n">' + money(t.t) + '</td></tr>'; });
+  h += '</tbody></table></div><div class="row" style="margin-top:12px"><button type="button" class="btn ghost" id="paycopy">Copy for the payroll spreadsheet</button><span class="status" id="paycopy-st"></span></div>';
+  $("o-pay").innerHTML = h;
+  $("paycopy").addEventListener("click", () => navigator.clipboard.writeText(csv.map(r => r.join("\t")).join("\n")).then(() => { $("paycopy-st").textContent = "Copied. Paste into a spreadsheet."; }, () => { $("paycopy-st").textContent = "Copying was blocked here."; }));
+}
+function oRecs() {
+  const list = []; oData.inRange.forEach(d => (d.receipts || []).forEach(r => list.push({d, r})));
+  list.sort((a, b) => (a.r.at || "").localeCompare(b.r.at || ""));
+  let h = '<h2>Receipts</h2>';
+  const owed = list.filter(x => x.r.paidBy === "own" && !((oData.office[oKey(x.d)] || {}).reimbursed || {})[x.r.id]).reduce((a, x) => a + (+x.r.amount || 0), 0);
+  const missing = list.filter(x => !((oData.office[oKey(x.d)] || {}).paperIn || {})[x.r.id]).length;
+  h += '<div class="grid" style="margin-top:10px"><div><div class="big">' + esc(money(owed)) + '</div><span class="mute">still to pay back to techs</span></div><div><div class="big">' + missing + '</div><span class="mute">paper receipts not handed in</span></div><div><div class="big">' + esc(money(list.reduce((a, x) => a + (+x.r.amount || 0), 0))) + '</div><span class="mute">all receipts in range</span></div></div>';
+  if (!list.length) { $("o-recs").innerHTML = h + '<p class="mute" style="margin-top:10px">No receipts in this range.</p>'; return; }
+  h += '<div class="scroll" style="margin-top:12px"><table class="stack"><thead><tr><th>Photo</th><th>Tech and day</th><th>What</th><th class="n">Amount</th><th>Paid with</th><th>Paper in</th><th>Paid back</th></tr></thead><tbody>';
+  list.forEach(({d, r}) => {
+    const o = oData.office[oKey(d)] || {}, k = esc(oKey(d)) + '|' + esc(r.id);
+    h += '<tr><td>' + (r.photo ? '<a href="' + esc(blobUrl(r.photo)) + '"><img class="thumb" alt="Receipt" src="' + esc(blobUrl(r.photo)) + '"></a>' : '<span class="mute">none</span>') + '</td><td>' + esc(d.who) + '<br><span class="mute">' + esc(d.date) + '</span></td><td>' + esc(r.type) + (r.vendor ? '<br><span class="mute">' + esc(r.vendor) + '</span>' : "") + (r.litres ? '<br><span class="mute">' + esc(r.litres) + ' L</span>' : "") + (r.note ? '<br><span class="mute">' + esc(r.note) + '</span>' : "") + '</td><td class="n">' + esc(money(+r.amount || 0)) + '</td><td>' + (r.paidBy === "own" ? "Tech's own money" : "Company card") + '</td>' +
+      '<td><label class="row" style="margin:0;color:var(--ink)"><input type="checkbox" data-mark="paperIn" data-k="' + k + '"' + ((o.paperIn || {})[r.id] ? " checked" : "") + '> In</label></td>' +
+      '<td>' + (r.paidBy === "own" ? '<label class="row" style="margin:0;color:var(--ink)"><input type="checkbox" data-mark="reimbursed" data-k="' + k + '"' + ((o.reimbursed || {})[r.id] ? " checked" : "") + '> Paid</label>' : '<span class="mute">n/a</span>') + '</td></tr>';
+  });
+  $("o-recs").innerHTML = h + '</tbody></table></div>';
+}
+$("o-recs").addEventListener("change", async e => {
+  const c = e.target.closest("[data-mark]"); if (!c) return;
+  const [key, rid] = c.getAttribute("data-k").split("|"), f = c.getAttribute("data-mark");
+  const o = oData.office[key] = oData.office[key] || {}; o[f] = o[f] || {}; o[f][rid] = c.checked; o.updatedAt = Date.now();
+  try { await db.collection("office").doc(key).set(JSON.parse(JSON.stringify(o))); $("ostatus").textContent = "Saved."; oRecs(); }
+  catch (er) { $("ostatus").textContent = "Not saved. Try again."; c.checked = !c.checked; }
+});
+function oInv() {
+  let h = '<h2>Inventory</h2>';
+  if (!settings.consumables.length) { $("o-inv").innerHTML = h + '<p class="mute" style="margin-top:8px">Add the truck consumables in Settings first.</p>'; return; }
+  const latest = {};
+  oData.all.filter(d => d.inventory).forEach(d => { const t = d.inventory.truckId || d.truckId || d.uid; if (!latest[t] || latest[t].date < d.date) latest[t] = d; });
+  const keys = Object.keys(latest);
+  if (!keys.length) { $("o-inv").innerHTML = h + '<p class="mute" style="margin-top:8px">No inventory counts in the last few weeks.</p>'; return; }
+  const need = {};
+  keys.forEach(t => {
+    const d = latest[t], truck = truckById(t);
+    h += '<h3 style="margin-top:16px">' + esc(truck ? truck.name : d.who) + ' <span class="mute">counted by ' + esc(d.who) + ' on ' + esc(d.date) + '</span></h3>';
+    h += '<div class="scroll"><table class="stack"><thead><tr><th>Item</th><th class="n">On truck</th><th class="n">Par</th><th class="n">To restock</th></tr></thead><tbody>';
+    settings.consumables.forEach(c => { const n = d.inventory.counts[c.id], r = n == null ? null : Math.max(0, c.par - n); if (r) need[c.name] = (need[c.name] || 0) + r;
+      h += '<tr><td>' + esc(c.name) + '</td><td class="n">' + (n == null ? "-" : hasMin(c) && n <= c.min ? '<b style="color:var(--acc)">' + esc(n) + (n === 0 ? ' out' : ' low') + '</b>' : esc(n)) + '</td><td class="n">' + esc(c.par) + (c.min ? ' <span class="mute">(refill at ' + esc(c.min) + ')</span>' : '') + '</td><td class="n">' + (r == null ? "?" : r ? '<b style="color:var(--acc)">' + r + '</b>' : "0") + '</td></tr>'; });
+    h += '</tbody></table></div>' + (d.inventory.note ? '<p class="mute">Note: ' + esc(d.inventory.note) + '</p>' : "") + (d.inventory.photo ? '<p><a href="' + esc(blobUrl(d.inventory.photo)) + '" target="_blank" rel="noopener">See the case photo</a></p>' : "");
+  });
+  const nk = Object.keys(need);
+  h += '<div class="okbox" style="margin-top:16px"><b>Restock list</b><br>' + (nk.length ? nk.map(k => esc(k) + ": " + need[k]).join("<br>") : "Every truck is at par.") + '</div>';
+  $("o-inv").innerHTML = h;
+}
+function truckStats() {
+  const since = dkey(new Date(Date.now() - 30 * 864e5));
+  return settings.trucks.map(t => {
+    const ds = oData.all.filter(d => d.truckId === t.id);
+    let lastOdo = t.odo != null ? t.odo : null; ds.forEach(d => [d.start, d.end].forEach(x => { if (x && x.odo != null && (lastOdo == null || x.odo > lastOdo)) lastOdo = x.odo; }));
+    const recent = ds.filter(d => d.date >= since), km = recent.reduce((a, d) => a + (d.start && d.end ? Math.max(0, d.end.odo - d.start.odo) : 0), 0);
+    const litres = recent.reduce((a, d) => a + (d.receipts || []).filter(r => r.type === "Fuel" && r.litres).reduce((b, r) => b + r.litres, 0), 0);
+    const fuel$ = recent.reduce((a, d) => a + (d.receipts || []).filter(r => r.type === "Fuel").reduce((b, r) => b + (+r.amount || 0), 0), 0);
+    return {t, lastOdo, km, litres, fuel$};
+  });
+}
+function oTrucks() {
+  let h = '<h2>Trucks</h2>';
+  if (!settings.trucks.length) { $("o-trucks").innerHTML = h + '<p class="mute" style="margin-top:8px">Add your trucks in Settings.</p>'; return; }
+  h += '<p class="mute" style="margin-top:6px">Mileage and fuel are from the last 30 days of odometer photos and fuel receipts.</p>';
+  truckStats().forEach(({t, lastOdo, km, litres, fuel$}) => {
+    const since = lastOdo != null ? lastOdo - (t.lastServiceKm || 0) : null, every = t.serviceEvery || 0, left = since != null && every ? every - since : null;
+    const pct = since != null && every ? Math.min(100, Math.max(0, since / every * 100)) : 0;
+    h += '<div style="margin-top:18px;border-top:1px solid var(--line);padding-top:14px"><div class="row" style="justify-content:space-between"><h3>' + esc(t.name) + '</h3><span class="mute">' + (lastOdo != null ? esc(lastOdo.toLocaleString("en-CA")) + " km" : "no readings yet") + '</span></div>' +
+      (every ? '<div class="bar" aria-hidden="true"><i class="' + (left != null && left <= 500 ? "due" : "") + '" style="width:' + pct + '%"></i></div><p style="margin-top:6px">' + (left == null ? "Service every " + every.toLocaleString("en-CA") + " km." : left <= 0 ? '<b style="color:var(--acc)">Service overdue by ' + Math.abs(left).toLocaleString("en-CA") + ' km.</b>' : "Next service in " + left.toLocaleString("en-CA") + " km.") + ' <span class="mute">Last service at ' + esc((t.lastServiceKm || 0).toLocaleString("en-CA")) + ' km' + (t.lastServiceDate ? " on " + esc(t.lastServiceDate) : "") + '.</span></p>' : "") +
+      '<div class="grid" style="margin-top:8px"><div><div class="big">' + km.toLocaleString("en-CA") + '</div><span class="mute">km in 30 days</span></div><div><div class="big">' + (litres && km ? (litres / km * 100).toFixed(1) : "-") + '</div><span class="mute">L/100 km</span></div><div><div class="big">' + esc(money0(fuel$)) + '</div><span class="mute">fuel in 30 days</span></div></div>' +
+      (lastOdo != null ? '<button type="button" class="btn ghost" style="margin-top:10px" data-svc="' + esc(t.id) + '" data-odo="' + lastOdo + '">Record a service at ' + esc(lastOdo.toLocaleString("en-CA")) + ' km</button>' : "") + '</div>';
+  });
+  $("o-trucks").innerHTML = h;
+}
+$("o-trucks").addEventListener("click", async e => {
+  const b = e.target.closest("[data-svc]"); if (!b) return;
+  const t = truckById(b.getAttribute("data-svc")); if (!t) return;
+  const next = JSON.parse(JSON.stringify(settings)), tt = next.trucks.find(x => x.id === t.id);
+  tt.lastServiceKm = +b.getAttribute("data-odo"); tt.lastServiceDate = today;
+  try { await saveSettings(next); $("ostatus").textContent = "Service recorded for " + t.name + "."; oTrucks(); } catch (er) { $("ostatus").textContent = "Not saved. Try again."; }
+});
+
+/* settings */
+function edRows(box, list, kind) {
+  $(box).innerHTML = list.map((x, i) => kind === "tech" ? '<div class="edrow" style="grid-template-columns:minmax(0,1fr) 44px"><input type="text" aria-label="Tech name" data-i="' + i + '" data-f="name" value="' + esc(x.name) + '"><button type="button" class="x" data-rm="' + i + '" aria-label="Remove">x</button></div>'
+    : kind === "truck" ? '<div class="edrow t"><input type="text" aria-label="Truck name" data-i="' + i + '" data-f="name" value="' + esc(x.name) + '" placeholder="Truck name"><input type="number" aria-label="Service every km" data-i="' + i + '" data-f="serviceEvery" value="' + esc(x.serviceEvery || "") + '" placeholder="Every km"><input type="number" aria-label="Last service km" data-i="' + i + '" data-f="lastServiceKm" value="' + esc(x.lastServiceKm || "") + '" placeholder="Last service km"><button type="button" class="x" data-rm="' + i + '" aria-label="Remove">x</button></div>'
+    : '<div class="edrow"><input type="text" aria-label="Item" data-i="' + i + '" data-f="name" value="' + esc(x.name) + '" placeholder="Item"><input type="number" aria-label="Par" data-i="' + i + '" data-f="par" value="' + esc(x.par) + '" placeholder="Full"><input type="number" aria-label="Refill at" data-i="' + i + '" data-f="min" value="' + esc(x.min || "") + '" placeholder="Refill at"><button type="button" class="x" data-rm="' + i + '" aria-label="Remove">x</button></div>').join("");
+}
+let draft = null;
+function renderSettings() {
+  if (!draft) draft = JSON.parse(JSON.stringify(settings));
+  $("s-base").value = draft.pay.base; $("s-high").value = draft.pay.high; $("s-thr").value = draft.pay.threshold; $("s-pct").value = draft.pay.upsellPct;
+  edRows("s-techs", draft.techs, "tech"); edRows("s-trucks", draft.trucks, "truck"); edRows("s-cons", draft.consumables, "cons");
+}
+[["s-techs", "techs"], ["s-trucks", "trucks"], ["s-cons", "consumables"]].forEach(([box, key]) => {
+  $(box).addEventListener("input", e => { const i = e.target.getAttribute("data-i"), f = e.target.getAttribute("data-f"); if (i == null) return; const num = ["serviceEvery","lastServiceKm","par","min"].includes(f); draft[key][+i][f] = num ? (parseFloat(e.target.value) || 0) : e.target.value; });
+  $(box).addEventListener("click", e => { const b = e.target.closest("[data-rm]"); if (!b) return; draft[key].splice(+b.getAttribute("data-rm"), 1); renderSettings(); });
+});
+$("s-addtech").addEventListener("click", () => { draft.techs.push({name: ""}); renderSettings(); });
+$("s-addtruck").addEventListener("click", () => { draft.trucks.push({id: "t" + uidMk(), name: "Truck " + (draft.trucks.length + 1), serviceEvery: 8000, lastServiceKm: 0}); renderSettings(); });
+$("s-addcons").addEventListener("click", () => { draft.consumables.push({id: "c" + uidMk(), name: "", par: 0}); renderSettings(); });
+async function saveSettings(next) { next.updatedAt = Date.now(); await db.doc("settings/main").set(JSON.parse(JSON.stringify(next))); }
+$("s-save").addEventListener("click", async () => {
+  draft.pay = {base: parseFloat($("s-base").value) || 0, high: parseFloat($("s-high").value) || 0, threshold: parseInt($("s-thr").value) || 1, upsellPct: parseFloat($("s-pct").value) || 0};
+  draft.techs = draft.techs.filter(t => t.name.trim()); draft.trucks = draft.trucks.filter(t => t.name.trim()); draft.consumables = draft.consumables.filter(c => c.name.trim());
+  $("s-st").textContent = "Saving...";
+  try { await saveSettings(draft); $("s-st").textContent = "Saved."; draft = null; } catch (e) { $("s-st").textContent = "Not saved. Only the app owner and editors can change settings."; }
+});
+
+/* ---------- views ---------- */
+function showView(v) {
+  view = v;
+  document.querySelectorAll("#tabs [data-v]").forEach(b => b.setAttribute("aria-pressed", String(b.getAttribute("data-v") === v)));
+  $("v-day").hidden = v !== "day" || !me; $("v-office").hidden = v !== "office";
+  $("who").hidden = !(v === "day" && !me && uid);
+  if (v === "day" && !me) renderWho();
+  if (v === "day" && me) renderDay();
+  if (v === "office") { if (!$("o-from").value) defaultRange(); if (!oData) loadOffice(); else renderOffice(); }
+}
+document.querySelectorAll("#tabs [data-v]").forEach(b => b.addEventListener("click", () => showView(b.getAttribute("data-v"))));
+document.querySelectorAll("#otabs [data-o]").forEach(b => b.addEventListener("click", () => { oTab = b.getAttribute("data-o"); renderOffice(); }));
+$("o-refresh").addEventListener("click", loadOffice);
+$("o-from").addEventListener("change", loadOffice); $("o-to").addEventListener("change", loadOffice);
+
+/* ---------- start-up ---------- */
+setInterval(() => {
+  const k = dkey(new Date());
+  if (k !== today && !(day && day.start && !day.end)) { location.reload(); return; }
+  if (view === "day" && me) drawClock();
+}, 20000);
+setInterval(() => { if (view === "day" && me && day && day.start && !day.end) { $("ck-read").textContent = hm(workedMs(day)); } }, 5000);
+
+(async () => {
+  const C = window.claude;
+  if (!C || typeof C.use !== "function") { $("gstatus").textContent = "Open this app from your Claude account to use it."; return; }
+  [db, user] = await Promise.all([C.use("db"), C.use("user")]);
+  if (!db || !user) { $("gstatus").textContent = "Saving is not available in this view. Open the app from your Claude account."; return; }
+  uid = await user.id(); admin = await user.canEdit();
+  C.use("assets").then(a => { assets = a; }); C.use("sample").then(s => { sample = s; });
+  if (!uid) { $("gstatus").textContent = "Sign in to Claude to use the app."; return; }
+  $("tab-office").hidden = !admin;
+  const t = setTimeout(() => { $("gstatus").textContent = "Still waiting for the app's data. Check your connection; it keeps trying."; }, 10000);
+  let gotSettings = false, gotMe = false;
+  const ready = () => { if (!gotSettings || !gotMe) return; clearTimeout(t); $("gstatus").textContent = ""; showView(view); };
+  db.doc("settings/main").onSnapshot(s => {
+    if (s.exists) settings = Object.assign(JSON.parse(JSON.stringify(DEFAULTS)), JSON.parse(JSON.stringify(s.data())));
+    settings.trucks.forEach(x => { if (x.lastOdo == null && x.odo != null) x.lastOdo = x.odo; });
+    if (!s.metadata.fromCache || s.exists) { gotSettings = true; }
+    if (oData) truckStats().forEach(x => { x.t.lastOdo = x.lastOdo; });
+    ready(); if (gotMe) { if (view === "day" && me) renderDay(); if (view === "office" && oTab !== "set") renderOffice(); }
+  }, () => { gotSettings = true; ready(); });
+  db.doc("logs/" + uid).onSnapshot(s => {
+    if (s.exists && s.data().smName) me = {smName: s.data().smName};
+    if (!s.metadata.fromCache || s.exists) gotMe = true;
+    ready();
+  }, () => { gotMe = true; ready(); });
+  db.doc("schedule/" + today).onSnapshot(s => { sched = s.exists ? JSON.parse(JSON.stringify(s.data())) : null; if (view === "day" && me) renderDay(); if (view === "day" && !me && uid) renderWho(); }, () => {});
+  dayRef(today).onSnapshot(s => {
+    if (s.metadata.hasPendingWrites) return;
+    if (s.exists) day = JSON.parse(JSON.stringify(s.data()));
+    if (day && day.truckId) lastTruck = day.truckId;
+    if (view === "day" && me) renderDay();
+  }, () => {});
+  /* the truck used last time, for the default choice and the service warning */
+  db.doc("logs/" + uid).collection("days").orderBy("date", "desc").limit(5).get().then(q => {
+    const prev = q.docs.map(d => d.data()).find(d => d && d.truckId && d.date !== today);
+    if (prev) { lastTruck = lastTruck || prev.truckId; const tr = truckById(prev.truckId); if (tr && prev.end) tr.lastOdo = prev.end.odo; if (view === "day" && me && !(day && day.start)) renderDay(); }
+  }).catch(() => {});
+})();
+}
+</script>
+</body>
+</html>
