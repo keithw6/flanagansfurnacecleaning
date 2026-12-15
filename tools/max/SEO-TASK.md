@@ -14,6 +14,15 @@ Tools:
   `https://homeprosgroup.com/`). If no Search Console tool is here, do steps 2 to 6 without it
   and say in the push: "Search Console isn't connected to my task: add it at
   claude.ai/code/routines/trig_01Y5jbJsdw23FBUXx2yJsiqD."
+  In Windsor.ai the connector is `searchconsole`, account `sc-domain:homeprosgroup.com`
+  (fields: query, page, date, clicks, impressions, ctr, position). Call get_fields before get_data.
+- Google Business Profile, through Windsor.ai: connector `google_my_business`, account
+  `locations/15545842391993573558` (Home Pros Group). READ ONLY for Max: impressions (maps and
+  search), call_clicks, website_clicks, direction_requests, search_keyword +
+  search_keyword_value (what people typed to find the profile), review_total_count,
+  review_average_rating_total, location_primary_category_name, location_service_area,
+  post_create_time. Never run a Windsor write action (no posts, review replies, profile, hours,
+  category or service-area changes): put any you'd recommend in the push for Keith to approve.
 - `node tools/max/seo-audit.mjs --out=max-out/seo-audit.json` (read only: every sitemap page's
   title, description, H1, canonical, noindex, words, schema, town checks, broken links).
 - The site publisher `https://homeprosgroup.com/max-publish.php` (header `X-Max-Key`, injected by
@@ -43,6 +52,10 @@ Tools:
      if the tools give them. URL-inspect the seven town hub pages and the town duct and furnace
      pages if a URL inspection tool is there.
    Save the numbers in this week's `gsc` and `ranks` (per town: query, position, clicks).
+   Also pull Google Business Profile for the same periods (see Tools) and save it in this week's
+   `gbp`: impressions, calls, website clicks, directions, review count and rating, top search
+   keywords by town, days since the last post. Flag in the push if the service area is missing
+   any of the seven towns or no post was made in the last 7 days.
 2. AUDIT. Run seo-audit.mjs. Save a short summary in `audit`.
 3. DIAGNOSE. Compare with last week's entry in `eddie/seo`. Work out the most likely reasons
    rankings fell or a town is weak, best evidence first: pages dropped from the index, a page
