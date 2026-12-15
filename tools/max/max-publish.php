@@ -2,8 +2,11 @@
 /* Home Pros Group: Max's publisher.
    Upload this one file to public_html (next to index.html). It lets Max, Home Pros Group's
    marketing assistant, ADD blog articles and their images to homeprosgroup.com, and update
-   blog.html and sitemap.xml (with a backup first). It cannot delete anything, cannot write
-   PHP or any other kind of file, and cannot touch any other page.
+   blog.html and sitemap.xml (with a backup first). Since Dec 2026 it can also EDIT the site's
+   existing pages for SEO (op "edit": titles, descriptions, headings, text, schema, links), always
+   keeping a dated backup first, and put any page back the way it was (op "revert"). It cannot
+   delete anything, cannot create pages other than blog articles, cannot write PHP or any other
+   kind of file, and refuses an edit that would shrink a page by more than 40%.
 
    Security: every request must carry the header  X-Max-Key: <secret>.
    The first request within 3 days of uploading this file sets the secret (only its hash is
@@ -80,6 +83,55 @@ if ($op === 'put') {
   if (!$isShared) { $ledger[$p] = gmdate('c'); file_put_contents($ledgerFile, json_encode($ledger, JSON_PRETTY_PRINT)); }
   log_it("put $p " . strlen($data) . ' bytes');
   out(200, ['ok' => true, 'path' => $p, 'bytes' => strlen($data), 'url' => 'https://homeprosgroup.com/' . $p]);
+}
+
+// SEO edits to an existing page (Max's weekly SEO pass). The page must already exist; a backup is
+// kept first; the new page must still be a full HTML page and not lose more than 40% of its size.
+$EDITABLE = '#^[a-z0-9][a-z0-9-]{0,90}\.html$#';
+if ($op === 'edit') {
+  $p = $req['path'] ?? '';
+  $data = $req['content'] ?? '';
+  $why = substr(preg_replace('/[\r\n]+/', ' ', (string)($req['why'] ?? '')), 0, 300);
+  $full = $DIR . '/' . $p;
+  if (!preg_match($EDITABLE, $p) || !is_file($full)) out(404, ['error' => 'only an existing top-level .html page can be edited']);
+  if (!is_string($data) || strlen($data) > $MAX_BYTES) out(400, ['error' => 'no content or too big']);
+  if (!preg_match('#^\s*<!doctype html#i', $data) || stripos($data, '</html>') === false) out(400, ['error' => 'not a full HTML page']);
+  if (preg_match('/<\?php|<\?=|<script[^>]+src=["\']?(?!https?:\/\/(www\.)?(homeprosgroup\.com|fonts\.googleapis\.com|www\.googletagmanager\.com))/i', $data)) out(400, ['error' => 'content not allowed']);
+  $old = file_get_contents($full);
+  if (strlen($data) < strlen($old) * 0.6) out(400, ['error' => 'edit would remove more than 40% of the page; refused']);
+  if ($data === $old) out(200, ['ok' => true, 'path' => $p, 'unchanged' => true]);
+  $bk = $STATE . '/backups'; @mkdir($bk, 0750, true);
+  $stamp = gmdate('Ymd-His');
+  copy($full, $bk . '/' . $p . '.' . $stamp . '.bak');
+  if (file_put_contents($full, $data) === false) out(500, ['error' => 'write failed']);
+  log_it("edit $p " . strlen($old) . ' -> ' . strlen($data) . " bytes; backup $stamp; $why");
+  out(200, ['ok' => true, 'path' => $p, 'backup' => $stamp, 'bytes' => strlen($data), 'url' => 'https://homeprosgroup.com/' . $p]);
+}
+
+// Put a page back to a backup (the newest one, or a given stamp). The current version is backed up too.
+if ($op === 'revert') {
+  $p = $req['path'] ?? '';
+  $full = $DIR . '/' . $p;
+  if (!preg_match($EDITABLE, $p) && !in_array($p, $SHARED, true)) out(400, ['error' => 'path not allowed']);
+  $bk = $STATE . '/backups';
+  $name = in_array($p, $SHARED, true) ? str_replace('/', '_', $p) : $p;
+  $list = glob($bk . '/' . $name . '.*.bak') ?: [];
+  sort($list);
+  $stamp = $req['backup'] ?? '';
+  $pick = $stamp ? $bk . '/' . $name . '.' . preg_replace('/[^0-9-]/', '', $stamp) . '.bak' : end($list);
+  if (!$pick || !is_file($pick)) out(404, ['error' => 'no such backup']);
+  if (is_file($full)) copy($full, $bk . '/' . $name . '.' . gmdate('Ymd-His') . '.before-revert');
+  copy($pick, $full);
+  log_it("revert $p to " . basename($pick));
+  out(200, ['ok' => true, 'path' => $p, 'restored' => basename($pick)]);
+}
+
+// What Max changed: the change log, and the backups kept for one page.
+if ($op === 'history') {
+  $p = $req['path'] ?? '';
+  $log = is_file($STATE . '/log.txt') ? array_slice(file($STATE . '/log.txt', FILE_IGNORE_NEW_LINES), -200) : [];
+  $baks = $p !== '' ? array_map('basename', glob($STATE . '/backups/' . str_replace('/', '_', basename($p)) . '.*') ?: []) : [];
+  out(200, ['ok' => true, 'log' => $log, 'backups' => $baks]);
 }
 
 if ($op === 'unpublish') {
