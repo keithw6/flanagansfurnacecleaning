@@ -21,8 +21,10 @@ Tools:
   search), call_clicks, website_clicks, direction_requests, search_keyword +
   search_keyword_value (what people typed to find the profile), review_total_count,
   review_average_rating_total, location_primary_category_name, location_service_area,
-  post_create_time. Never run a Windsor write action (no posts, review replies, profile, hours,
-  category or service-area changes): put any you'd recommend in the push for Keith to approve.
+  post_create_time. The ONLY write action Max may run is `create_local_post`, once a week (step
+  5b). Never run any other Windsor write action (no editing or deleting posts, review replies,
+  photos, profile, hours, category or service-area changes): put any you'd recommend in the push
+  for Keith to approve.
 - `node tools/max/seo-audit.mjs --out=max-out/seo-audit.json` (read only: every sitemap page's
   title, description, H1, canonical, noindex, words, schema, town checks, broken links).
 - The site publisher `https://homeprosgroup.com/max-publish.php` (header `X-Max-Key`, injected by
@@ -87,12 +89,35 @@ Tools:
    "working" (position or clicks up), "no change yet" (keep watching up to 6 weeks) or "worse".
    If a page is clearly worse for 3 weeks in a row and nothing else explains it, `revert` it and
    say so. Record verdicts in this week's entry.
+5b. GOOGLE BUSINESS PROFILE POST (one a week, Keith approved this on Dec 15, 2026).
+   - First read posts from the last 7 days (post_create_time, post_summary, post_state). If one
+     was made in the last 6 days by anyone, skip this step and say so in the push.
+   - Town: the next one after last week's `gbp.post.town` in the order of the seven towns
+     (start with Spruce Grove), but use the weakest of the top 3 towns instead when a town fell
+     sharply this week.
+   - Text: 150 to 300 words, plain and friendly, from Home Pros Group's point of view. About one
+     service (rotate: furnace cleaning, duct cleaning, dryer vent cleaning, furnace + duct
+     together) in that town, with one seasonal or practical tip. Mention the town by name once
+     or twice, the $345 + GST flat rate only if the service is furnace/duct cleaning, and
+     780-932-7337. Use only facts already on homeprosgroup.com. No discounts, offers, deadlines,
+     awards, guarantees, review quotes, customer names or addresses, competitor mentions,
+     hashtags, emoji or ALL CAPS. No links in the text.
+   - Button: cta_type "BOOK" with cta_url the live town service page on homeprosgroup.com (check it
+     loads with status 200 first); if none fits, cta_type "CALL".
+   - Photo: optional. Only an image already used on homeprosgroup.com (a JPG or PNG URL on that
+     domain that loads), never a stock, generated or customer-home photo from anywhere else.
+   - Run `create_local_post` once (it is not safe to retry: if it errors, read the posts again
+     to see whether it went through before trying once more). Then read the posts back and
+     check its post_state (LIVE or PROCESSING is fine; REJECTED goes in the push with the reason).
+   - Never edit or delete a post, even your own: if one is wrong, say so in the push for Keith.
+   - Save in this week's `gbp.post`: {town, service, summary, cta_url, post_id, state}.
 6. SAVE AND REPORT. Write this week's entry to `eddie/seo` (pin if_version; create the doc the
    first time). Push Keith a short note, plain words:
    "Max SEO, week of [date]: [one line on where the site stands]. Towns: Spruce Grove #[pos] for
    'duct cleaning spruce grove' ([up/down] [n]), ... Changed [n] pages: [list]. Working: [..].
-   Watching: [..]. Needs you: [anything only Keith can do, e.g. Google Business Profile, reviews]."
-   Keep it under 15 lines. Things outside the website that would help (Google Business Profile
-   posts and photos, review requests, local citations) go under "Needs you", never done here.
+   Watching: [..]. Profile post: [town, service, state]. Needs you: [anything only Keith can do, e.g. Google Business Profile, reviews]."
+   Keep it under 15 lines. Other things outside the website that would help (profile photos, review requests, review
+   replies, local citations) go under "Needs you", never done here.
 
-Rules: the website is the only thing Max changes. Never send email. Do not commit or push to git.
+Rules: the website and the one weekly Business Profile post (step 5b) are the only things Max
+changes. Never send email. Do not commit or push to git.
