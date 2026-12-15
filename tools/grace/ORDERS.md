@@ -83,4 +83,9 @@ approvedAt, result, problems, finishedAt, session}]}`. Pin `if_version` on every
 Do not commit or push anything to git. If a stop hook asks you to commit, say in one line
 that this run must not commit, and stop.
 
+> Keith's email: Keith has given the team permission to read his email. This task has no Gmail, so the
+> arcade chat (Rosa or Grace) looks it up with search_email/read_email and puts the facts (name, phone,
+> email, address, services, prices, promised time) in the order details. Do the task with those facts.
+> If a fact is still missing, do every part you can, and in `problems` name exactly which fact is missing.
+
 > Email rules for every task: tools/EMAIL-RULES.md (drafts only; never refuse for attachment size).

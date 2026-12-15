@@ -209,6 +209,27 @@
     /* Keith's rule: nothing goes to anyone else unless he presses Send himself. Mail only to his own
        address is sent (it's a report to him); anything to anyone else becomes a Gmail DRAFT he reviews
        and sends. Resolves {ok, draft, url}. */
+    /* Keith gave the team permission to read his email (Dec 15, 2026): search and read threads so a
+       director can pull a customer's address, phone, quote and promised time. Read-only. */
+    async searchMail(query) {
+      const mcp = await timeout(mcpP, 6000);
+      if (!mcp) return { ok: false, error: 'unavailable' };
+      try {
+        const r = await mcp.callTool('Gmail', 'search_threads', { query, pageSize: 10, view: 'THREAD_VIEW_SUMMARY' });
+        const t = ((r && r.payload && r.payload.threads) || []).map(x => { const m = (x.messages || [])[0] || {}; return { threadId: x.id, subject: m.subject || '', from: m.sender || '', date: m.date || '', messages: x.messageCount || 0, snippet: String(m.snippet || '').slice(0, 200) }; });
+        return { ok: true, threads: t };
+      } catch (e) { return { ok: false, error: (e && e.code) || 'upstream_error' }; }
+    },
+    async readMail(threadId) {
+      const mcp = await timeout(mcpP, 6000);
+      if (!mcp) return { ok: false, error: 'unavailable' };
+      try {
+        const r = await mcp.callTool('Gmail', 'get_thread', { threadId, messageFormat: 'PLAIN_TEXT' });
+        const ms = ((r && r.payload && r.payload.messages) || []).map(m => ({ from: m.sender || '', to: (m.toRecipients || []).join(', '), date: m.date || '', subject: m.subject || '',
+          body: String(m.plaintextBody || m.snippet || '').split(/\n(?:On .{5,120}wrote:|> )/)[0].slice(0, 3000) }));
+        return { ok: true, messages: ms };
+      } catch (e) { return { ok: false, error: (e && e.code) || 'upstream_error' }; }
+    },
     async emailText({ to, subject, body }) {
       const mcp = await timeout(mcpP, 6000);
       if (!mcp) return { ok: false, error: 'unavailable' };
