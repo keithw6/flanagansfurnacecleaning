@@ -1036,6 +1036,7 @@
       ...(n || (report && report.inbox) ? [{ label: n ? `My questions (${n})` : 'My questions', kind: current === 'q' ? 'primary' : '', onPick: () => csQuestions() }] : []),
       { label: 'Talk to Rosa', kind: current === 'talk' ? 'primary' : '', onPick: () => talkGrace('rosa') },
       { label: 'Rearrange a day', kind: current === 'rearr' ? 'primary' : '', onPick: () => csRearrange() },
+      { label: 'Reminder texts', kind: current === 'texts' ? 'primary' : '', onPick: () => csTexts() },
       { label: 'Jayman bookings', kind: current === 'jay' ? 'primary' : '', onPick: () => csReport('jay') },
       { label: 'Booking % by route', kind: current === 'route' ? 'primary' : '', onPick: () => csReport('route') },
       { label: 'Total booking %', kind: current === 'total' ? 'primary' : '', onPick: () => csReport('total') },
@@ -1093,6 +1094,41 @@
     await say('Which jobs aren\'t ready? Tick them and tell me where they should go.');
     if (id !== run) return;
     csChoices('rearr');
+  }
+
+  /* Reminder texts: Rosa's 1:52 PM task lists a text for each customer with a phone for tomorrow.
+     Keith ticks them and presses Send; only then does the Twilio task text them. */
+  async function csTexts() {
+    const id = clear();
+    S.office.select('rosa');
+    nameplate('ROSA · CUSTOMER SERVICE');
+    $('panel').innerHTML = '<div class="loading">Getting tomorrow\'s texts</div>';
+    const L = root.HP_LIVE, doc = (L && L.rosaTexts ? await L.rosaTexts() : null) || {};
+    if (id !== run) return;
+    const items = doc.items || [], ready = items.filter(x => x.status === 'ready' || x.status === 'failed-start');
+    const STAT = { ready: '', approved: 'Sending...', sent: 'Sent', failed: 'Not sent' };
+    const sent = (doc.sent || []).slice(-8).reverse();
+    $('panel').innerHTML = `<div class="report questions rtexts"><h3>REMINDER TEXTS${doc.date ? ' · ' + esc(fmtDate(doc.date)) : ''}</h3>
+      <p class="small">Same people as tomorrow's reminder emails, plus anyone with no email. They go out from the Home Pros text line (587-402-6304) only when you press Send, between 8 AM and 8 PM. Replies go to the Home Pros phone assistant.</p>
+      ${items.length ? items.map((t, i) => `<div class="q rjob"><label class="rchk">${t.status === 'ready' || t.status === 'failed-start' ? `<input type="checkbox" data-tx="${i}" ${t.from === 'ask' ? '' : 'checked'}> ` : ''}<b>${esc(t.time || '')}</b> ${esc(t.name || '')} <small>${esc(t.to || '')}${t.from === 'ask' ? ' · looks commercial: ' + esc(t.why || 'check first') : ''}${t.from === 'call' ? ' · no email on file' : ''}</small>${STAT[t.status] ? ` <span class="${t.status === 'sent' ? 'okc' : t.status === 'failed' ? 'warnc' : ''}">${esc(STAT[t.status])}${t.error ? ': ' + esc(t.error) : ''}</span>` : ''}</label>
+        <pre class="reply">${esc(t.text || '')}</pre></div>`).join('')
+        : `<div class="q"><p>No reminder texts ${doc.builtAt ? 'for ' + esc(fmtDate(doc.date || '')) : 'yet'}. Rosa builds them at 1:52 PM for tomorrow's homeowner jobs.</p></div>`}
+      ${ready.length ? `<div class="q"><div class="qbtns"><button class="qa send" id="txSend">Send ticked texts</button></div><p class="small" id="txMsg"></p></div>` : ''}
+      ${sent.length ? `<div class="q"><h4>RECENTLY TEXTED</h4><ul>${sent.map(x => `<li class="${x.ok ? 'okc' : 'warnc'}">${esc(x.name || '')} ${esc(x.to || '')} · ${x.ok ? 'sent' : esc(x.error || 'failed')}</li>`).join('')}</ul></div>` : ''}</div>`;
+    const P = $('panel'), btn = $('txSend');
+    if (btn) btn.onclick = async () => {
+      const keys = items.map((t, i) => ({ t, i })).filter(x => (P.querySelector(`input[data-tx="${x.i}"]`) || {}).checked).map(x => x.t.wo + '|' + x.t.date);
+      if (!keys.length) { $('txMsg').textContent = 'Tick at least one text.'; return; }
+      if (!root.confirm(`Text ${keys.length} customer${keys.length === 1 ? '' : 's'} now from 587-402-6304?`)) return;
+      btn.disabled = true; $('txMsg').textContent = ' Sending...';
+      const r = await L.sendTexts(keys);
+      try { A.select(); } catch (e) { }
+      $('txMsg').textContent = r.ok ? " Sent to Rosa's text task. You'll get a notification in a minute or two with who got it." : ` Saved, but the text task didn't start (${r.how}${r.error ? ', ' + r.error : ''}). Try again in a minute.`;
+      say(r.ok ? "Texting them now. I'll tell you if any number can't take texts." : "My text task didn't start. Try again in a minute.");
+    };
+    await say(ready.length ? `${ready.length} reminder text${ready.length === 1 ? '' : 's'} ready for tomorrow. Tick who should get one and press Send.` : 'Here are tomorrow\'s reminder texts.');
+    if (id !== run) return;
+    csChoices('texts');
   }
 
   async function csReport(kind) {

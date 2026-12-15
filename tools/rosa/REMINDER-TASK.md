@@ -25,6 +25,12 @@ Gmail can't reach ServiceMonster. They meet in the arcade's records (`rosa/remin
    accounts on billing), first reminder 3 days after the job, then every 7 days, at most 3;
    no email or 3 reminders done = call list; over 60 days = listed for Keith, never emailed.
 
+6. REMINDER TEXTS (Twilio). Get `rosa/texts` (else `{"sent": []}`). Set it (pin if_version; omit it
+   only when creating) to `{date, builtAt: now, items, sent}`: `items` = rosa-out/reminders.json
+   `texts`, each with `status: "ready"`, minus any whose WO and date are already in `sent` with
+   `ok: true`; keep `sent` as it is (only the last 60 days). Nothing is texted here: Keith ticks
+   them on Rosa's desk and presses Send, which starts the "Rosa · Send the reminder texts" task.
+
 ## Part 2: DRAFTS (2:05 PM, "Rosa · Mail room", Gmail side)
 
 1. Get `rosa/reminders`. If there is no `pending`, or `pending.builtAt` isn't from today,
@@ -94,3 +100,21 @@ Never send any email: drafts only, Keith presses Send. Never draft for Jayman, b
 ServiceMonster is read only. Never delete or trash mail.
 
 > Email rules for every task: tools/EMAIL-RULES.md (drafts only; never refuse for attachment size).
+
+
+## Part 4: SEND THE TEXTS KEITH APPROVED ("Rosa · Send the reminder texts Keith approved", Twilio)
+
+Started from Rosa's desk when Keith ticks texts and presses Send. The message has `sendTexts`.
+1. Get `rosa/texts`, save it as rosa-texts.json. If no item has `status: "approved"`, stop
+   with one line ("Nothing approved to send.") and no push.
+2. `node tools/rosa/texts.mjs rosa-texts.json --out=rosa-out/texts-result.json`. It sends only
+   approved items, never one already in `sent`, only 8 AM to 8 PM Alberta time, from the Home
+   Pros Twilio line +1 587-402-6304, with the exact wording Keith saw. Never edit a text.
+3. Re-read `rosa/texts` and update it (pin if_version): for each result, set that item's
+   `status` to "sent" (ok) or "failed" with `error`, and add `{wo, date, name, to, ok, sid,
+   error, at: now}` to `sent`. Leave items Keith didn't approve as they are.
+4. Push Keith one line: "Rosa: [n] reminder texts sent ([names])." plus, for each failure,
+   "[name] [number]: [error] (call or email instead)". A landline (Twilio error 30006) can't
+   take texts: say "landline: call them".
+Rules: never text anyone not approved in `rosa/texts`; never send the same WO and date twice;
+replies to the Twilio number go to the Home Pros phone assistant, not this task.

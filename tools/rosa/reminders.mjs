@@ -4,7 +4,8 @@
        [--date=YYYY-MM-DD (the appointment day, default tomorrow)] [--commercial=FILE] [--out=DIR]
    Reads ServiceMonster only. Writes DIR/reminders.json (default ./rosa-out):
      { date, send: [...], ask: [...], skipped: [{wo, name, reason}] }
-   send / ask entries: {wo, orderID, accountID, name, firstName, email, start, end, time, day, address}
+   send / ask entries: {wo, orderID, accountID, name, firstName, email, phone, start, end, time, day, address}
+   texts: [{wo, date, name, firstName, to (+1...), from (send|ask|call), time, day, address, text}]
    send    residential: gets the reminder.
    ask     looks commercial (company name or company-looking name) but isn't marked
            commercial: Keith approves or denies each one.
@@ -69,18 +70,30 @@ for (const j of jobs) {
   const first0 = (a.firstName || '').trim() || (name.includes(',') ? name.split(',')[1].trim().split(' ')[0] : name.split(' ')[0]);
   const firstName = first0.charAt(0).toUpperCase() + first0.slice(1).toLowerCase();
   const address = [j.address1, j.address2, j.city].filter(x => x && String(x).trim()).join(', ');
-  const row = { wo, orderID: j.orderID, accountID: j.accountID, name, firstName, email, start: j.startDateTime, end: j.endDateTime, time: clock(j.startDateTime), day: dayName(date), address };
+  const row = { wo, orderID: j.orderID, accountID: j.accountID, name, firstName, email, phone: a.phone1 || a.phone2 || '', start: j.startDateTime, end: j.endDateTime, time: clock(j.startDateTime), day: dayName(date), address };
   const looksCommercial = !notCommercialIds.has(j.accountID) && (!!(a.companyName || '').trim() || companyWord.test(name));
   if (looksCommercial) ask.push({ ...row, why: (a.companyName || '').trim() ? `company name "${a.companyName.trim()}"` : 'the name looks like a business' });
   else send.push(row);
 }
 
+// Reminder texts (Twilio): one per customer with a phone, same people as the emails plus the call list.
+// Keith ticks and sends them from Rosa's desk; tools/rosa/texts.mjs sends only what he approved.
+const e164 = p => { const d = String(p || '').replace(/\D/g, ''); return d.length === 10 ? '+1' + d : d.length === 11 && d[0] === '1' ? '+' + d : ''; };
+const texts = [];
+for (const [from, list] of [['send', send], ['ask', ask], ['call', call]]) for (const r of list) {
+  const to = e164(r.phone);
+  if (!to) continue;
+  texts.push({ wo: r.wo, date, name: r.name, firstName: r.firstName, to, from, time: r.time, day: r.day, address: r.address, ...(from === 'ask' ? { why: r.why } : {}),
+    text: `Hi ${r.firstName}, it's Rosa from Home Pros Group. Just a reminder that we'll be at ${r.address} tomorrow (${r.day}) at ${r.time} for your furnace and duct cleaning. Please make sure we can get to the furnace. Need to change anything? Call 780-932-7337. Thanks!` });
+}
+
 const out = arg('out') || 'rosa-out';
 mkdirSync(out, { recursive: true });
-writeFileSync(join(out, 'reminders.json'), JSON.stringify({ date, send, ask, call, skipped }, null, 1));
+writeFileSync(join(out, 'reminders.json'), JSON.stringify({ date, send, ask, call, skipped, texts }, null, 1));
 console.log(`${date}: ${jobs.length} job(s) scheduled; ${send.length} reminder(s), ${ask.length} to ask Keith about, ${call.length} to call or text (no email), ${skipped.length} skipped`);
 for (const c of call) console.log(`  call  WO ${c.wo}  ${c.name} ${c.phone || '(no phone)'} ${c.time}: ${c.reason}`);
 for (const s of send) console.log(`  SEND  WO ${s.wo}  ${s.time}  ${s.name}`);
 for (const s of ask) console.log(`  ASK   WO ${s.wo}  ${s.time}  ${s.name} (${s.why})`);
+for (const t of texts) console.log(`  TEXT  WO ${t.wo}  ${t.to}  ${t.name}`);
 for (const s of skipped) console.log(`  skip  WO ${s.wo}  ${s.name}: ${s.reason}`);
 console.log('wrote', join(out, 'reminders.json'));

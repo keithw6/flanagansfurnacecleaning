@@ -43,6 +43,7 @@ const HP_CONFIG = {
       'fbcd4a4f-77fe-11ee-8213-9988e7b79539', 'bffc865a-531e-11ee-820e-bc04de1dccaf', '6bd33c7b-342a-11eb-a7d2-bd12f7e942c9'],
     chequeTask: 'trig_01GVZgpZ9zviw2qNujrD35Aw',   // Grace's orders task also does Jayman cheques (tools/grace/ORDERS.md)
     ordersTask: 'trig_01GVZgpZ9zviw2qNujrD35Aw',   // "Grace · Orders from Keith": does what Keith approves in Talk to Grace
+    textsTask: 'trig_01X4ELmW78DKZEM3Gg2jwU4p',    // "Rosa · Send the reminder texts Keith approved" (Twilio)
     warrantyWord: 'warr[ae]nt',       // "Warranty" or "Warrenty" in a call = timed warranty call
     base: { lat: 53.53039, lon: -113.99049, name: '53 Umbach Rd, Stony Plain' },   // the truck starts and ends every day here
     roadFactor: 1.3,

@@ -306,6 +306,24 @@
         return { ok: true };
       } catch (e) { return { ok: false, error: (e && e.code) || 'upstream_error' }; }
     },
+    /* Rosa's reminder texts: rosa/texts holds today's ready texts. Keith ticks some and presses Send:
+       those become "approved" and the Twilio task sends them. Resolves {ok, how, error}. */
+    async rosaTexts() { return read('texts', 'rosa'); },
+    async sendTexts(keys) {
+      const db = await timeout(dbP, 5000), mcp = await timeout(mcpP, 5000);
+      if (!db) return { ok: false, how: 'none' };
+      try {
+        const ref = db.collection('rosa').doc('texts'), cur = await ref.get();
+        const doc = cur.exists ? JSON.parse(JSON.stringify(cur.data())) : {};
+        (doc.items || []).forEach(x => { if (keys.includes(x.wo + '|' + x.date) && (x.status === 'ready' || x.status === 'failed-start')) { x.status = 'approved'; x.approvedAt = new Date().toISOString(); } });
+        await ref.set(doc);
+      } catch (e) { return { ok: false, how: 'db', error: (e && e.code) || 'unavailable' }; }
+      const task = root.HP_CONFIG && root.HP_CONFIG.office && root.HP_CONFIG.office.textsTask;
+      if (!task || !mcp) return { ok: false, how: 'task', error: 'unavailable' };
+      try { await mcp.callTool(CONNECTOR, 'fire_trigger', { trigger_id: task, text: JSON.stringify({ sendTexts: keys }) }); }
+      catch (e) { return { ok: false, how: 'task', error: (e && e.code) || 'upstream_error' }; }
+      return { ok: true };
+    },
     /* Change any arcade doc: re-read it first so other changes are kept. fn gets a plain copy and edits it. */
     async change(col, docId, fn) {
       const db = await timeout(dbP, 6000);
