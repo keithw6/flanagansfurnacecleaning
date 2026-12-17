@@ -1,3 +1,4 @@
+<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <!DOCTYPE html>
 <html lang="en-CA">
 <head>
@@ -640,6 +641,19 @@ body.street .cash, body.office .cash { visibility: hidden; }
 .rearr .rmore { margin: 8px 0 0 26px; }
 .rearr input[type=text], .rearr textarea { width: 100%; box-sizing: border-box; font: inherit; font-size: 16px; background: #11160f; color: #e8f0e4; border: 2px solid #2f6b2a; padding: 6px 8px; }
 
+.report.pf .pfbar { display: inline-block; width: 110px; height: 12px; background: #222826; vertical-align: middle; position: relative; }
+.report.pf .pfbar i { position: absolute; left: 0; top: 0; bottom: 0; background: var(--edge); }
+.report.pf .pfbar i.warn { background: #d99a1e; }
+.report.pf .pfwide { position: relative; margin: 6px 0 14px; }
+.report.pf .pfwide .pfbar { display: block; width: 100%; height: 18px; }
+.report.pf .pfmark { position: absolute; top: -4px; width: 3px; height: 26px; background: #fff; transform: translateX(-1px); }
+.report.pf .warnline { background: #3a2a0c; border-left: 4px solid #d99a1e; padding: 8px 10px; font-size: 18px; white-space: normal; }
+.report.pf .pfform { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 8px 14px; margin: 6px 0 10px; }
+.report.pf .pfform label { display: flex; flex-direction: column; gap: 3px; font-size: 16px; color: var(--dim); }
+.report.pf .pfform label.full { grid-column: 1 / -1; }
+.report.pf .pfform input, .report.pf .pfform textarea, .report.pf .pfform select { font: inherit; font-size: 19px; color: #fff; background: #0a0c0b; border: 2px solid #39413d; padding: 5px 8px; }
+.report.pf td { white-space: normal; }
+@media (max-width: 600px) { .report.pf table.pfcost td:nth-child(4), .report.pf table.pfcost th:nth-child(4) { display: none; } .report.pf .kpis.headline .big { font-size: 30px; } }
 </style>
 </head>
 <body class="street">
@@ -925,6 +939,140 @@ const HP_CONFIG = {
 };
 
 if (typeof globalThis !== 'undefined') globalThis.HP_CONFIG = HP_CONFIG;
+
+</script>
+<script>
+/* Profit First engine: shared by Penny's desk (Home Pros Head office) and the Daily Tech Tool.
+   Pure functions: plan + deposits -> where every dollar goes, the month's countdown and Thursday's transfer list. */
+const PF = (() => {
+  const pad = n => String(n).padStart(2, '0');
+  const key = d => d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
+  const parse = k => { const [y, m, d] = String(k).slice(0, 10).split('-').map(Number); return new Date(y, m - 1, d); };
+  const addDays = (k, n) => { const d = parse(k); d.setDate(d.getDate() + n); return key(d); };
+  const r2 = v => Math.round((+v || 0) * 100) / 100;
+  const BUCKETS = ['payroll', 'owner', 'operating', 'reserve'];
+  const NAMES = { gst: 'GST', profit: 'Profit', payroll: 'Payroll', owner: 'Owner Pay', operating: 'Operating (chequing)', reserve: 'Truck & Equipment Reserve', tax: 'Corporate Tax', surplus: 'Surplus (stays in chequing)', vault: 'Vault' };
+  const SAVINGS = ['gst', 'profit', 'payroll', 'owner', 'reserve', 'tax'];
+  const DEFAULT = {
+    start: '2027-01-02', gstRate: 0.05, profitPct: 3, taxPct: 11,
+    targets: { payroll: 4763, owner: 6865, operating: 4766, reserve: 1754 },
+    order: ['payroll', 'owner', 'operating', 'reserve'],
+    extras: [{ name: 'Van and compressor loan (Home Pros 60%)', bucket: 'operating', amount: 640, from: '2027-06' }],
+    ownerPayDays: [1, 15], ownerPerPay: 3432.5, payrollFirstFriday: '', payrollPerRun: 2198,
+    // 'actual': the Payroll target is the wages logged in the Daily Tech Tool (techs and helpers, not the owner) plus employer costs.
+    payrollMode: 'actual', payrollOnCostPct: 10,
+    vaultTarget: 54000,
+    holidays: ['2027-01-01', '2027-02-15', '2027-03-26', '2027-05-24', '2027-07-01', '2027-09-06', '2027-10-11', '2027-11-11', '2027-12-25'],
+  };
+  const withDefaults = p => Object.assign({}, DEFAULT, p || {}, { targets: Object.assign({}, DEFAULT.targets, (p && p.targets) || {}) });
+  // wages map: {'YYYY-MM-DD': {total, people: {name: {hours, wages}}}} (penny/pfwages)
+
+  function workDays(month, plan) {
+    const [y, m] = month.split('-').map(Number), out = [];
+    for (let d = new Date(y, m - 1, 1); d.getMonth() === m - 1; d.setDate(d.getDate() + 1))
+      if (d.getDay() !== 0 && !(plan.holidays || []).includes(key(d))) out.push(key(d));
+    return out;
+  }
+  const wagesIn = (wages, from, to) => r2(Object.keys(wages || {}).filter(k => k >= from && k <= to).reduce((s, k) => s + (+(wages[k] && wages[k].total != null ? wages[k].total : wages[k]) || 0), 0));
+  const withOnCost = (v, plan) => r2(v * (1 + (+plan.payrollOnCostPct || 0) / 100));
+  function targets(month, plan, wages, today) {
+    const t = Object.assign({}, plan.targets);
+    if (plan.payrollMode === 'actual') t.payroll = withOnCost(wagesIn(wages, month + '-01', month < today.slice(0, 7) ? month + '-31' : today), plan);
+    (plan.extras || []).forEach(x => { if (x && (!x.from || month >= x.from)) t[x.bucket] = (+t[x.bucket] || 0) + (+x.amount || 0); });
+    return t;
+  }
+  function allocate(amount, plan, T, filled) {
+    const gst = r2(amount * plan.gstRate / (1 + plan.gstRate)), net = amount - gst, profit = r2(net * plan.profitPct / 100);
+    let rest = r2(net - profit);
+    const a = { gst, profit, payroll: 0, owner: 0, operating: 0, reserve: 0, tax: 0, surplus: 0 };
+    // Every account fills at the same pace (in proportion to its monthly target) until it is full.
+    for (let pass = 0; pass < 6 && rest > 0.004; pass++) {
+      const open = BUCKETS.filter(b => (+T[b] || 0) - filled[b] > 0.004), w = open.reduce((s, b) => s + (+T[b] || 0), 0);
+      if (!open.length || !w) break;
+      const pot = rest;
+      open.forEach(b => { const take = Math.min((+T[b] || 0) - filled[b], pot * (+T[b] || 0) / w, rest); a[b] = r2(a[b] + take); filled[b] = r2(filled[b] + take); rest = r2(rest - take); });
+    }
+    if (rest > 0 && rest < 0.02) { a.operating = r2(a.operating + rest); rest = 0; }
+    if (rest > 0) { a.tax = r2(rest * plan.taxPct / 100); a.surplus = r2(rest - a.tax); }
+    return a;
+  }
+  // One month: targets, what each deposit paid for, countdown and pace.
+  function month(mk, plan, deposits, today, wages) {
+    const T = targets(mk, plan, wages || {}, today), total = r2(BUCKETS.reduce((s, b) => s + (+T[b] || 0), 0));
+    const filled = { payroll: 0, owner: 0, operating: 0, reserve: 0 }, sum = { in: 0, gst: 0, profit: 0, tax: 0, surplus: 0 };
+    const list = deposits.filter(d => d.date.slice(0, 7) === mk && d.date >= plan.start)
+      .sort((x, y) => x.date.localeCompare(y.date) || String(x.id).localeCompare(String(y.id)));
+    let coveredOn = null;
+    const allocs = list.map(d => {
+      const a = allocate(+d.amount || 0, plan, T, filled); sum.in += +d.amount || 0; ['gst', 'profit', 'tax', 'surplus'].forEach(k => { sum[k] += a[k]; });
+      if (!coveredOn && total > 0 && BUCKETS.reduce((s, b) => s + filled[b], 0) >= total - 0.005) coveredOn = d.date;
+      return { d, a };
+    });
+    Object.keys(sum).forEach(k => { sum[k] = r2(sum[k]); });
+    const covered = r2(BUCKETS.reduce((s, b) => s + filled[b], 0)), remaining = r2(Math.max(0, total - covered));
+    const wd = workDays(mk, plan), worked = wd.filter(k => k <= today).length;
+    const actual = plan.payrollMode === 'actual', fixed = r2(total - (actual ? (+T.payroll || 0) : 0));
+    // Payroll that floats is already "to date", so only the fixed costs are spread over the working days.
+    const expected = r2((wd.length ? fixed * worked / wd.length : 0) + (actual ? (+T.payroll || 0) : 0));
+    const payrollProjected = actual && worked ? r2((+T.payroll || 0) / worked * wd.length) : null;
+    let coverDate = null;
+    if (remaining <= 0) coverDate = coveredOn;
+    else if (worked && covered > 0) { const rate = covered / worked, need = Math.ceil(remaining / rate); coverDate = wd[worked - 1 + need] || 'after'; }
+    return { month: mk, T, total, filled, covered, remaining, sum, allocs, workDays: wd.length, worked, perDay: r2(wd.length ? fixed / wd.length : 0), expected, onPace: covered >= expected, coverDate, coveredOn,
+      payrollActual: actual, payrollProjected, wagesSoFar: actual ? wagesIn(wages, mk + '-01', today) : null };
+  }
+  const thursdayOf = today => { const d = parse(today), off = (4 - d.getDay() + 7) % 7; d.setDate(d.getDate() + off); return key(d); };
+  // Thursday T moves the money for deposits dated T-7 .. T-1, and brings pay money back to chequing for paydays in T+1 .. T+7.
+  function week(T, plan, allocById, deposits, wages) {
+    const from = addDays(T, -7), to = addDays(T, -1);
+    const deps = deposits.filter(d => d.date >= from && d.date <= to && d.date >= plan.start);
+    const moveIn = {}; SAVINGS.forEach(b => { moveIn[b] = 0; });
+    let total = 0, stays = 0;
+    deps.forEach(d => { const a = allocById[d.id]; if (!a) return; total += +d.amount || 0; SAVINGS.forEach(b => { moveIn[b] += a[b]; }); stays += a.operating + a.surplus; });
+    SAVINGS.forEach(b => { moveIn[b] = r2(moveIn[b]); });
+    const back = [];
+    for (let i = 1; i <= 7; i++) {
+      const k = addDays(T, i), d = parse(k);
+      if ((plan.ownerPayDays || []).includes(d.getDate()) && k >= plan.start) back.push({ from: 'owner', amount: r2(plan.ownerPerPay), why: 'Owner pay on ' + k });
+      if (plan.payrollFirstFriday && k >= plan.payrollFirstFriday && Math.round((parse(k) - parse(plan.payrollFirstFriday)) / 864e5) % 14 === 0)
+        back.push({ from: 'payroll', why: 'Payroll on ' + k,
+          // floating: the two weeks ending the Saturday before payday, plus employer costs
+          amount: plan.payrollMode === 'actual' ? withOnCost(wagesIn(wages, addDays(k, -19), addDays(k, -6)), plan) : r2(plan.payrollPerRun) });
+    }
+    return { T, from, to, deposits: deps, total: r2(total), stays: r2(stays), moveIn, back };
+  }
+  // Everything the dashboards show, for "today".
+  function compute(planIn, depositsIn, today, wages) {
+    const plan = withDefaults(planIn), deposits = (depositsIn || []).filter(d => d && d.date && isFinite(+d.amount));
+    const mk = today.slice(0, 7), allocById = {}, months = {};
+    const firstMonth = plan.start.slice(0, 7);
+    const mkeys = [...new Set(deposits.map(d => d.date.slice(0, 7)).concat([mk]))].filter(m => m >= firstMonth).sort();
+    mkeys.forEach(m => { const r = month(m, plan, deposits, today, wages); months[m] = r; r.allocs.forEach(x => { allocById[x.d.id] = x.a; }); });
+    const cur = months[mk] || month(mk, plan, deposits, today, wages);
+    const prevKey = (() => { const d = parse(mk + '-01'); d.setMonth(d.getMonth() - 1); return key(d).slice(0, 7); })();
+    const prev = prevKey >= firstMonth ? (months[prevKey] || month(prevKey, plan, deposits, today, wages)) : null;
+    const T = thursdayOf(today);
+    const setAside = {}; SAVINGS.concat(['operating', 'surplus']).forEach(b => { setAside[b] = 0; });
+    Object.values(allocById).forEach(a => { Object.keys(setAside).forEach(b => { setAside[b] += a[b] || 0; }); });
+    Object.keys(setAside).forEach(b => { setAside[b] = r2(setAside[b]); });
+    const q = Math.floor((parse(today).getMonth()) / 3), qMonths = [0, 1, 2].map(i => parse(today).getFullYear() + '-' + pad(q * 3 + i + 1));
+    const qProfit = r2(qMonths.reduce((s, m) => s + ((months[m] && months[m].sum.profit) || 0), 0));
+    return { plan, today, started: today >= plan.start, month: cur, prev, prevShort: prev && prev.month < mk && prevKey >= firstMonth ? r2(prev.remaining) : 0,
+      week: week(T, plan, allocById, deposits, wages), lastWeek: week(addDays(T, -7), plan, allocById, deposits, wages), allocById, setAside, quarter: { months: qMonths, profit: qProfit, toKeith: r2(qProfit / 2), toVault: r2(qProfit / 2) } };
+  }
+  // Deposits from Penny's list plus Jayman cheques she has read (skipping a cheque already entered by hand).
+  function mergeDeposits(items, cheques) {
+    const out = (items || []).filter(x => x && !x.removed).map(x => ({ id: x.id, date: String(x.date).slice(0, 10), amount: +x.amount, from: x.from || '', note: x.note || '', source: x.source || 'hand' }));
+    ((cheques && cheques.items) || []).forEach(c => {
+      const s = c.stub || (c.result && c.result.stub) || {}, amt = +(s.chequeTotal || 0), date = String(c.depositDate || s.chequeDate || '').slice(0, 10);
+      if (!amt || !date || c.status === 'problem' || c.status === 'held') return;
+      if (out.some(x => Math.abs(x.amount - amt) < 0.01 && Math.abs(parse(x.date) - parse(date)) <= 10 * 864e5)) return;
+      out.push({ id: 'chq-' + c.id, date, amount: amt, from: 'Jayman cheque ' + (s.chequeNo || ''), note: '', source: 'cheque' });
+    });
+    return out;
+  }
+  return { compute, mergeDeposits, withDefaults, workDays, thursdayOf, addDays, key, parse, r2, NAMES, SAVINGS, BUCKETS, DEFAULT };
+})();
 
 </script>
 <script>
@@ -1602,6 +1750,10 @@ window.HP_OFFICE_DATA = {"generatedAt":"2026-11-16T09:01:02","capacity":{"from":
     },
     /* Expenses for one month ('YYYY-MM'): the doc or null; undefined when there's no database here. */
     async expenses(month) { return read('expenses-' + month, 'penny'); },
+    /* Any arcade doc, read-only copy (undefined when there's no database). */
+    async doc(col, id) { return read(id, col); },
+    /* Ask Claude for JSON (Penny reading deposit emails). Rejects {code}. */
+    async askJson(prompt) { const s = await timeout(sampleP, 6000); if (!s) throw { code: 'unavailable' }; return s.json(prompt, { cache: false }); },
     /* Expenses for several months at once: {month: doc|null}. */
     async expenseMonths(months) {
       const docs = await Promise.all(months.map(m => read('expenses-' + m, 'penny')));
@@ -1765,6 +1917,7 @@ window.HP_OFFICE_DATA = {"generatedAt":"2026-11-16T09:01:02","capacity":{"from":
     /* Grace's reports: grace/morning and grace/evening = {kind, date, generatedAt, headline, sections:[{title, lines}], needsYou, problems, session} */
     /* Everything Grace needs to walk Keith through a board meeting, in one read. */
     /* Today's and tomorrow's calendar from Grace's data runner (grace/data: {day, tomorrow}), and Keith's orders */
+    async graceNotes() { return read('notes', 'grace'); },
     async rosaDay() { const [d, o] = await Promise.all([read('data', 'grace'), read('orders', 'grace')]); return { data: d, orders: o }; },
     async meeting() {
       const want = [['morning', 'grace'], ['evening', 'grace'], ['inbox', 'rosa'], ['reminders', 'rosa'], ['report', 'eddie'], ['reviews', 'eddie'], ['posts', 'eddie'], ['prospects', 'eddie'], ['brief', 'penny'], ['marks', 'penny'], ['list', 'hank'], ['notes', 'grace'], ['cleared', 'grace'], ['orders', 'grace'], ['accounts', 'penny'], ['cheques', 'penny'], ['data', 'grace'], ['payreminders', 'rosa'], ['techdays', 'grace']];
@@ -4638,7 +4791,7 @@ window.HP_OFFICE_DATA = {"generatedAt":"2026-11-16T09:01:02","capacity":{"from":
     const n = inboxCount(r);
     if (n) return csQuestions();
     $('panel').innerHTML = `<div class="card"><h3>WHAT I HANDLE FOR YOU</h3><ul>${d.duties.map(x => `<li>${esc(x)}</li>`).join('')}</ul></div>`;
-    await say(cfg.lines.csDesk);
+    await Promise.all([say(cfg.lines.csDesk), refreshTechNotesN()]);
     if (id !== run) return;
     csChoices();
   }
@@ -4734,11 +4887,17 @@ window.HP_OFFICE_DATA = {"generatedAt":"2026-11-16T09:01:02","capacity":{"from":
     csChoices('q');
   }
 
+  let techNotesN = 0;
+  async function refreshTechNotesN() {
+    const L = root.HP_LIVE; if (!L || !L.graceNotes) return;
+    try { const d = await L.graceNotes(); techNotesN = ((d && d.items) || []).filter(x => x.who === 'Rosa' && x.status !== 'done').length; } catch (e) { }
+  }
   function csChoices(current) {
     const n = inboxCount(report);
     const list = [
       ...(n || (report && report.inbox) ? [{ label: n ? `My questions (${n})` : 'My questions', kind: current === 'q' ? 'primary' : '', onPick: () => csQuestions() }] : []),
       { label: 'Talk to Rosa', kind: current === 'talk' ? 'primary' : '', onPick: () => talkGrace('rosa') },
+      { label: techNotesN ? `Notes from techs (${techNotesN})` : 'Notes from techs', kind: current === 'tn' ? 'primary' : '', onPick: () => csTechNotes() },
       { label: 'Rearrange a day', kind: current === 'rearr' ? 'primary' : '', onPick: () => csRearrange() },
       { label: 'Reminder texts', kind: current === 'texts' ? 'primary' : '', onPick: () => csTexts() },
       { label: 'Jayman bookings', kind: current === 'jay' ? 'primary' : '', onPick: () => csReport('jay') },
@@ -4835,6 +4994,38 @@ window.HP_OFFICE_DATA = {"generatedAt":"2026-11-16T09:01:02","capacity":{"from":
     csChoices('texts');
   }
 
+  /* Notes from techs: the Daily Tech Tool bridge puts tech notes (tn-) and day-off requests (to-) for Rosa on grace/notes with who 'Rosa'. */
+  async function csTechNotes() {
+    const id = clear();
+    S.office.select('rosa');
+    nameplate('ROSA · CUSTOMER SERVICE');
+    $('panel').innerHTML = '<div class="loading">Getting the notes from techs</div>';
+    const L = root.HP_LIVE, doc = (L && L.graceNotes ? await L.graceNotes() : null) || {};
+    if (id !== run) return;
+    const all = (doc.items || []).filter(x => x.who === 'Rosa').sort((a, b) => String(b.addedAt || '').localeCompare(String(a.addedAt || '')));
+    const open = all.filter(x => x.status !== 'done'), done = all.filter(x => x.status === 'done').slice(0, 15);
+    techNotesN = open.length;
+    const kind = x => String(x.id || '').startsWith('to-') ? '<span class="tag">DAY OFF</span> ' : '<span class="tag">TECH NOTE</span> ';
+    const when = x => x.addedAt ? esc(fmtDate(String(x.addedAt).slice(0, 10))) : '';
+    const clean = t => String(t || '').replace(/^Rosa:\s*/, '');
+    $('panel').innerHTML = `<div class="report questions"><h3>NOTES FROM TECHS</h3>
+      <p class="small">Notes the techs send from the Daily Tech Tool, and their day-off requests. New ones come in at 10 AM, 1 PM and 6 PM. Approve or decline a day off in the Daily Tech Tool, Office tab, Today.</p>
+      ${open.length ? `<div class="q"><ul>${open.map(x => `<li>${kind(x)}${esc(clean(x.text))} <small>${when(x)}</small> <button class="qa tiny" data-tn="${esc(x.id)}">Done</button></li>`).join('')}</ul></div>` : '<div class="q"><p>Nothing open from the techs.</p></div>'}
+      ${done.length ? `<div class="q"><h4>DONE</h4><ul>${done.map(x => `<li class="gdone">${kind(x)}${esc(clean(x.text))} <small>${esc(x.how || '')}</small></li>`).join('')}</ul></div>` : ''}</div>`;
+    $('panel').querySelectorAll('button[data-tn]').forEach(b => b.onclick = async () => {
+      b.disabled = true;
+      try {
+        await L.change('grace', 'notes', d => { (d.items || []).forEach(x => { if (x.id === b.dataset.tn) { x.status = 'done'; x.doneAt = new Date().toISOString(); x.how = 'Handled from Rosa\'s desk'; } }); });
+        try { A.select(); } catch (e) { }
+        b.closest('li').classList.add('gdone'); b.outerHTML = '<b class="okc">DONE</b>';
+        techNotesN = Math.max(0, techNotesN - 1); csChoices('tn');
+      } catch (e) { b.disabled = false; b.textContent = 'Try again'; }
+    });
+    await say(open.length ? `${open.length} thing${open.length === 1 ? '' : 's'} from the techs to look at.` : 'Nothing new from the techs.');
+    if (id !== run) return;
+    csChoices('tn');
+  }
+
   async function csReport(kind) {
     const id = clear();
     S.office.select('rosa');
@@ -4913,6 +5104,7 @@ window.HP_OFFICE_DATA = {"generatedAt":"2026-11-16T09:01:02","capacity":{"from":
     const n = pennyQs().length;
     choices([
       ...(n || current === 'pq' ? [{ label: n ? `Penny's questions (${n})` : "Penny's questions", kind: current === 'pq' ? 'primary' : '', onPick: () => pennyQuestions() }] : []),
+      { label: 'Profit First', kind: current === 'pf' ? 'primary' : '', onPick: () => pfDesk() },
       { label: 'Daily brief', kind: current === 'day' ? 'primary' : '', onPick: () => acctReport('day') },
       { label: 'This month', kind: current === 'month' ? 'primary' : '', onPick: () => acctReport('month') },
       { label: 'Not paid yet', kind: current === 'unpaid' ? 'primary' : '', onPick: () => acctReport('unpaid') },
@@ -5876,6 +6068,199 @@ window.HP_OFFICE_DATA = {"generatedAt":"2026-11-16T09:01:02","capacity":{"from":
     acctChoices('pack');
   }
 
+  /* ---------------- Penny · Profit First dashboard ----------------
+     penny/pfplan      = the plan (targets, percentages, paydays, holidays); PF.DEFAULT until Keith saves settings
+     penny/pfdeposits  = {items:[{id, date, amount, from, note, source:'hand'|'mail', mailId, addedAt}]}
+     penny/pftransfers = {weeks:{'YYYY-MM-DD' (a Thursday): {doneAt, lines}}}
+     Jayman cheques read at "Jayman payments" (penny/cheques) count as deposits too. */
+  let pfData = null;
+  const pfToday = () => (window.HP_SCHEDULE ? HP_SCHEDULE.localNow(cfg.business.timeZone) : new Date().toISOString()).slice(0, 10);
+  const pfDate = k => { try { return PF.parse(k).toLocaleDateString('en-CA', { weekday: 'short', month: 'short', day: 'numeric' }); } catch (e) { return k; } };
+  const pfMonthName = mk => PF.parse(mk + '-01').toLocaleDateString('en-CA', { month: 'long', year: 'numeric' });
+  async function pfLoad() {
+    const L = root.HP_LIVE;
+    if (!L || !L.doc) return null;
+    const [plan, dep, tr, chq, wg] = await Promise.all([L.doc('penny', 'pfplan'), L.doc('penny', 'pfdeposits'), L.doc('penny', 'pftransfers'), L.cheques(), L.doc('penny', 'pfwages')]);
+    if (plan === undefined && dep === undefined) return null;
+    const deposits = PF.mergeDeposits((dep && dep.items) || [], chq);
+    const wages = (wg && wg.days) || {};
+    pfData = { planDoc: plan || null, deposits, rawDeposits: (dep && dep.items) || [], transfers: (tr && tr.weeks) || {}, wages, R: PF.compute(plan, deposits, pfToday(), wages) };
+    return pfData;
+  }
+  function pfChoices(current) {
+    choices([
+      { label: 'Profit First dashboard', kind: current === 'dash' ? 'primary' : '', onPick: () => pfDesk() },
+      { label: 'Add a deposit', kind: current === 'add' ? 'primary' : '', onPick: () => pfAdd() },
+      { label: 'Find deposits in my email', kind: current === 'mail' ? 'primary' : '', onPick: () => pfMail() },
+      { label: 'Profit First settings', kind: current === 'set' ? 'primary' : '', onPick: () => pfSettings() },
+      { label: "Back to Penny's desk", kind: 'ghost', sound: 'back', isBack: true, onPick: () => acctReport('day') },
+    ]);
+  }
+  const pfBar = (p, warn) => `<span class="pfbar"><i class="${warn ? 'warn' : ''}" style="width:${Math.max(0, Math.min(100, p))}%"></i></span>`;
+  async function pfDesk() {
+    const id = clear();
+    S.office.select('penny');
+    nameplate('PENNY · PROFIT FIRST');
+    $('panel').innerHTML = '<div class="loading">Splitting the deposits</div>';
+    const D = await pfLoad();
+    if (id !== run) return;
+    if (!D) { $('panel').innerHTML = ''; await say("I can't reach the books right now, boss. Try again in a minute."); if (id === run) pfChoices('dash'); return; }
+    const R = D.R, M = R.month, P = R.plan, N = PF.NAMES, W = R.week, today = R.today;
+    const pctCovered = M.total ? Math.round(M.covered / M.total * 100) : 0, pctExpected = M.total ? Math.round(M.expected / M.total * 100) : 0;
+    const cover = M.remaining <= 0 ? `Covered on ${esc(pfDate(M.coverDate))}` : M.coverDate === 'after' ? 'Not covered this month at this pace' : M.coverDate ? `About ${esc(pfDate(M.coverDate))} at this pace` : 'No deposits yet this month';
+    const rows = PF.BUCKETS.map(b => { const t = +M.T[b] || 0, f = M.filled[b] || 0, p = t ? Math.round(f / t * 100) : (b === 'payroll' && M.payrollActual ? 100 : 0);
+      return `<tr><td>${esc(N[b])}${b === 'payroll' && M.payrollActual ? ' <small>(hours worked so far)</small>' : ''}</td><td>${$$(t)}</td><td>${$$(f)}</td><td>${pfBar(p, p < pctExpected)} ${p}%</td></tr>`; }).join('');
+    const holding = ['gst', 'tax', 'profit', 'reserve'].map(b => `<div>${esc(N[b])}<br><span class="big">${$$(R.setAside[b])}</span><small>set aside since ${esc(pfDate(P.start))}</small></div>`).join('');
+    const done = D.transfers[W.T];
+    const tLines = PF.SAVINGS.filter(b => W.moveIn[b] > 0).map(b => `<tr><td>Chequing → <b>${esc(N[b])}</b></td><td>${$$(W.moveIn[b])}</td></tr>`).join('')
+      + W.back.map(x => `<tr><td><b>${esc(N[x.from])}</b> → Chequing <small>(${esc(x.why.replace(/(\d{4}-\d{2}-\d{2})/, m => pfDate(m)))})</small></td><td>${$$(x.amount)}</td></tr>`).join('');
+    const weekDeps = W.deposits.slice().sort((a, b) => a.date.localeCompare(b.date));
+    const monthDeps = D.deposits.filter(d => d.date.slice(0, 7) === M.month).sort((a, b) => b.date.localeCompare(a.date));
+    const pre = !R.started ? `<p class="warnline">Profit First starts <b>${esc(pfDate(P.start))}</b>. Until then this shows the targets; deposits before the start date are not split.</p>` : '';
+    const loanNote = (P.extras || []).filter(x => x.from && x.from > M.month).map(x => `${esc(x.name)}: +${$$(x.amount)}/month from ${esc(pfMonthName(x.from))}.`).join(' ');
+    $('panel').innerHTML = `<div class="report pf">
+      <h3>PROFIT FIRST · ${esc(pfMonthName(M.month).toUpperCase())}</h3>${pre}
+      <div class="kpis headline">
+        <div>Still to cover this month<br><span class="big ${M.remaining > 0 && !M.onPace && R.started ? 'neg' : ''}">${$$(M.remaining)}</span><small>${cover}</small></div>
+        <div>Covered<br><span class="big">${pctCovered}%</span><small>${$$(M.covered)} of ${$$(M.total)}</small></div>
+        <div>Should be by today<br><span class="big">${pctExpected}%</span><small>${M.worked} of ${M.workDays} working days · ${$$(M.perDay)} a day</small></div>
+        <div>Deposits this month<br><span class="big">${$$(M.sum.in)}</span><small>${monthDeps.length} deposit${monthDeps.length === 1 ? '' : 's'}</small></div>
+      </div>
+      <div class="pfwide">${pfBar(pctCovered, R.started && !M.onPace)}<span class="pfmark" style="left:${Math.min(100, pctExpected)}%" title="Where it should be today"></span></div>
+      ${R.prevShort > 0 ? `<p class="warnline">Last month ended ${$$(R.prevShort)} short. Per the plan, the Vault absorbs it.</p>` : ''}
+      <h3>THIS MONTH'S COSTS</h3>
+      <table class="pfcost"><tr><th>Account</th><th>Target</th><th>Covered</th><th></th></tr>${rows}
+        <tr><td><b>Total</b></td><td><b>${$$(M.total)}</b></td><td><b>${$$(M.covered)}</b></td><td></td></tr></table>
+      ${M.payrollActual ? (() => { const ppl = {}; Object.keys(D.wages).filter(k => k.slice(0, 7) === M.month && k <= today).forEach(k => { const p = (D.wages[k] && D.wages[k].people) || {}; Object.keys(p).forEach(n => { ppl[n] = ppl[n] || { hours: 0, wages: 0 }; ppl[n].hours += +p[n].hours || 0; ppl[n].wages += +p[n].wages || 0; }); });
+        const list = Object.keys(ppl).map(n => `${esc(n)} ${ppl[n].hours.toFixed(1)} h (${$$(ppl[n].wages)})`).join(', ');
+        return `<p class="soon">Payroll floats with the hours logged in the Daily Tech Tool: ${list || 'no hours logged yet this month'}, plus ${esc(P.payrollOnCostPct)}% employer costs (CPP, EI, WCB).${M.payrollProjected != null ? ` At this pace the month comes to about ${$$(M.payrollProjected)}.` : ''}</p>`; })() : ''}
+      ${loanNote ? `<p class="soon">${loanNote}</p>` : ''}
+      <p>Also set aside this month: GST <b>${$$(M.sum.gst)}</b> · Profit (${esc(P.profitPct)}%) <b>${$$(M.sum.profit)}</b> · Corporate tax (${esc(P.taxPct)}% of the surplus) <b>${$$(M.sum.tax)}</b> · Surplus kept in chequing <b>${$$(M.sum.surplus)}</b></p>
+      <h3>TRANSFER LIST · ${esc(pfDate(W.T).toUpperCase())} ${done ? '<span class="tag ok">DONE</span>' : ''}</h3>
+      <p class="soon">Deposits ${esc(pfDate(W.from))} to ${esc(pfDate(W.to))}: ${$$(W.total)} (${W.deposits.length}). ${$$(W.stays)} stays in chequing for operating costs.</p>
+      ${tLines ? `<table>${tLines}</table>` : '<p>Nothing to move this week.</p>'}
+      ${W.back.length && !P.payrollFirstFriday ? '' : ''}${!P.payrollFirstFriday ? '<p class="soon">Set the first payroll Friday in Profit First settings so payroll weeks show here.</p>' : ''}
+      ${tLines && !done ? '<p><button type="button" class="qa send" id="pfDone">I made these transfers</button></p>' : ''}${done ? `<p class="soon">Marked done ${esc(String(done.doneAt).slice(0, 16).replace('T', ' '))}.</p>` : ''}
+      <h3>HOLDING ACCOUNTS</h3>
+      <div class="kpis">${holding}</div>
+      <p class="soon">These are what Penny has set aside on paper; your TD balances will also show interest, and less whatever was spent from them.</p>
+      <h3>THIS QUARTER'S PROFIT</h3>
+      <p>Profit set aside ${esc(pfMonthName(R.quarter.months[0]))} to ${esc(pfMonthName(R.quarter.months[2]))}: <b>${$$(R.quarter.profit)}</b>. At quarter end: <b>${$$(R.quarter.toKeith)}</b> to you as a bonus, <b>${$$(R.quarter.toVault)}</b> to the Vault (target ${$$(P.vaultTarget)}).</p>
+      <h3>DEPOSITS THIS MONTH</h3>
+      ${monthDeps.length ? `<table><tr><th>Date</th><th>From</th><th>Amount</th><th></th></tr>${monthDeps.map(d => `<tr><td>${esc(pfDate(d.date))}</td><td>${esc(d.from || '')}${d.source === 'cheque' ? ' <small>(from Jayman payments)</small>' : d.source === 'mail' ? ' <small>(from email)</small>' : ''}${d.note ? `<br><small>${esc(d.note)}</small>` : ''}</td><td>${$$(d.amount)}</td><td>${d.source === 'cheque' ? '' : `<button type="button" class="qa tiny" data-pfdel="${esc(d.id)}">Remove</button>`}</td></tr>`).join('')}</table>` : '<p>No deposits recorded this month yet. Add one, or let me look through your email.</p>'}
+    </div>`;
+    const btn = $('pfDone');
+    if (btn) btn.onclick = async () => {
+      btn.disabled = true;
+      try { await root.HP_LIVE.change('penny', 'pftransfers', d => { d.weeks = d.weeks || {}; d.weeks[W.T] = { doneAt: new Date().toISOString(), lines: { moveIn: W.moveIn, back: W.back } }; }); pfDesk(); }
+      catch (e) { btn.disabled = false; say("That didn't save. Try again in a moment."); }
+    };
+    $('panel').querySelectorAll('[data-pfdel]').forEach(b => b.onclick = async () => {
+      const did = b.getAttribute('data-pfdel'); b.disabled = true;
+      try { await root.HP_LIVE.change('penny', 'pfdeposits', d => { (d.items || []).forEach(x => { if (x.id === did) { x.removed = true; x.removedAt = new Date().toISOString(); } }); }); pfDesk(); }
+      catch (e) { b.disabled = false; }
+    });
+    await say(!R.started ? `Profit First starts ${pfDate(P.start)}, boss. Here are the targets: ${$$(M.total)} a month, about ${$$(M.perDay)} a working day.`
+      : M.remaining <= 0 ? `This month's costs are covered, boss. Everything coming in now is profit, tax and surplus.`
+      : `${$$(M.remaining)} still to cover this month so far. ${M.onPace ? "We're on pace." : "We're behind where we should be today."}`);
+    if (id === run) pfChoices('dash');
+  }
+  async function pfAdd() {
+    const id = clear();
+    S.office.select('penny');
+    nameplate('PENNY · PROFIT FIRST');
+    $('panel').innerHTML = `<div class="report pf"><h3>ADD A DEPOSIT</h3>
+      <p class="soon">Anything that landed in the TD chequing account: e-transfers, card payouts, cash, cheques. Jayman cheques you read at Jayman payments are added for you.</p>
+      <div class="pfform"><label>Date it landed<input type="date" id="pfD" value="${esc(pfToday())}"></label>
+      <label>Amount (with GST)<input type="number" id="pfA" min="0" step="0.01" inputmode="decimal"></label>
+      <label>From<input type="text" id="pfF" placeholder="Customer, Jayman, Square..."></label>
+      <label>Note<input type="text" id="pfN" placeholder="WO number, anything else"></label></div>
+      <p><button type="button" class="qa send" id="pfSave">Add it</button> <span id="pfSt" class="soon"></span></p></div>`;
+    $('pfSave').onclick = async () => {
+      const amt = parseFloat($('pfA').value), date = $('pfD').value;
+      if (!date || !isFinite(amt) || amt <= 0) { $('pfSt').textContent = 'Enter the date and the amount.'; return; }
+      $('pfSave').disabled = true;
+      try {
+        await root.HP_LIVE.change('penny', 'pfdeposits', d => { d.items = (d.items || []).concat([{ id: 'h' + Date.now().toString(36), date, amount: Math.round(amt * 100) / 100, from: $('pfF').value.trim(), note: $('pfN').value.trim(), source: 'hand', addedAt: new Date().toISOString() }]); });
+        pfDesk();
+      } catch (e) { $('pfSave').disabled = false; $('pfSt').textContent = "That didn't save. Try again."; }
+    };
+    await say('What came in, boss?');
+    if (id === run) pfChoices('add');
+  }
+  async function pfMail() {
+    const id = clear();
+    S.office.select('penny');
+    nameplate('PENNY · PROFIT FIRST');
+    $('panel').innerHTML = '<div class="loading">Reading your deposit emails</div>';
+    const L = root.HP_LIVE;
+    await pfLoad();
+    const q = '((from:td.com OR from:tdcanadatrust.com) (deposit OR deposited OR credit)) OR (from:payments.interac.ca (deposited OR "sent you")) newer_than:21d';
+    const s = await L.searchMail(q);
+    if (id !== run) return;
+    if (!s.ok) { $('panel').innerHTML = ''; await say("I couldn't get into your email just now, boss."); if (id === run) pfChoices('mail'); return; }
+    const seen = new Set((pfData ? pfData.rawDeposits : []).map(x => x.mailId).filter(Boolean));
+    const fresh = s.threads.filter(t => !seen.has(t.threadId)).slice(0, 10);
+    if (!fresh.length) { $('panel').innerHTML = `<div class="report pf"><p>No new deposit emails in the last 3 weeks${s.threads.length ? ' (the ones I found are already added)' : ''}.</p><p class="soon">If TD isn't emailing you on deposits yet, turn on deposit alerts in the TD app and send them to keith@homeprosgroup.com.</p></div>`; await say('Nothing new in the email, boss.'); if (id === run) pfChoices('mail'); return; }
+    let found = [];
+    try {
+      const prompt = 'Each line below is an email to a small business (Home Pros Group) about money. For each, say whether it reports money that has ALREADY been deposited INTO the business bank account '
+        + '(a TD deposit alert, or an Interac e-Transfer that was deposited / auto-deposited). Requests, statements, marketing and money going OUT are not deposits. '
+        + 'Answer JSON only: {"items":[{"n":line number,"deposit":true|false,"date":"YYYY-MM-DD","amount":number,"from":"who sent it, if shown"}]}.\n'
+        + fresh.map((t, i) => `${i + 1}. date ${String(t.date).slice(0, 10)} | from ${t.from} | subject ${t.subject} | ${String(t.snippet || '').slice(0, 300)}`).join('\n');
+      const r = await L.askJson(prompt);
+      found = ((r && r.items) || []).filter(x => x.deposit && isFinite(+x.amount) && +x.amount > 0 && fresh[x.n - 1]).map(x => ({ t: fresh[x.n - 1], date: String(x.date || fresh[x.n - 1].date).slice(0, 10), amount: Math.round(+x.amount * 100) / 100, from: x.from || '' }));
+    } catch (e) { found = []; }
+    if (id !== run) return;
+    if (!found.length) { $('panel').innerHTML = `<div class="report pf"><p>I read ${fresh.length} email${fresh.length === 1 ? '' : 's'} but none of them was a deposit.</p></div>`; await say('No deposits in there, boss.'); if (id === run) pfChoices('mail'); return; }
+    $('panel').innerHTML = `<div class="report pf"><h3>DEPOSITS I FOUND IN YOUR EMAIL</h3><p class="soon">Untick anything that isn't a Home Pros deposit, then add them.</p>
+      <table><tr><th></th><th>Date</th><th>From</th><th>Amount</th></tr>${found.map((f, i) => `<tr><td><input type="checkbox" data-pfi="${i}" checked></td><td>${esc(pfDate(f.date))}</td><td>${esc(f.from)}<br><small>${esc(f.t.subject)}</small></td><td>${$$(f.amount)}</td></tr>`).join('')}</table>
+      <p><button type="button" class="qa send" id="pfAddMail">Add the ticked ones</button> <span id="pfSt" class="soon"></span></p></div>`;
+    $('pfAddMail').onclick = async () => {
+      const pick = found.filter((f, i) => $('panel').querySelector(`[data-pfi="${i}"]`).checked);
+      $('pfAddMail').disabled = true;
+      try {
+        await L.change('penny', 'pfdeposits', d => { const have = new Set((d.items || []).map(x => x.mailId)); d.items = (d.items || []).concat(pick.filter(f => !have.has(f.t.threadId)).map(f => ({ id: 'm' + f.t.threadId, mailId: f.t.threadId, date: f.date, amount: f.amount, from: f.from, note: f.t.subject, source: 'mail', addedAt: new Date().toISOString() }))); });
+        pfDesk();
+      } catch (e) { $('pfAddMail').disabled = false; $('pfSt').textContent = "That didn't save. Try again."; }
+    };
+    await say(`I found ${found.length} deposit${found.length === 1 ? '' : 's'}. Check them before I add them.`);
+    if (id === run) pfChoices('mail');
+  }
+  async function pfSettings() {
+    const id = clear();
+    S.office.select('penny');
+    nameplate('PENNY · PROFIT FIRST');
+    $('panel').innerHTML = '<div class="loading">Opening the plan</div>';
+    const D = await pfLoad();
+    if (id !== run) return;
+    const P = PF.withDefaults(D && D.planDoc), t = P.targets, ex = (P.extras || [])[0] || {};
+    const f = (idn, label, v, type = 'number', step = '0.01') => `<label>${label}<input type="${type}" id="${idn}" value="${esc(v == null ? '' : v)}"${type === 'number' ? ` step="${step}" min="0"` : ''}></label>`;
+    $('panel').innerHTML = `<div class="report pf"><h3>PROFIT FIRST SETTINGS</h3>
+      <div class="pfform">${f('psStart', 'Start date', P.start, 'date')}${f('psProfit', 'Profit % of each deposit', P.profitPct, 'number', '0.5')}${f('psTax', 'Corporate tax % of the surplus', P.taxPct, 'number', '0.5')}${f('psVault', 'Vault target ($)', P.vaultTarget)}</div>
+      <h3>MONTHLY TARGETS</h3>
+      <div class="pfform">${f('psPay', 'Payroll, fixed mode only', t.payroll)}${f('psOwn', 'Owner Pay', t.owner)}${f('psOp', 'Operating (overhead, fuel, insurance)', t.operating)}${f('psRes', 'Truck &amp; Equipment Reserve', t.reserve)}
+        ${f('psLoan', 'Van loan, Home Pros share ($/month)', ex.amount)}${f('psLoanFrom', 'Loan starts (YYYY-MM)', ex.from, 'text')}</div>
+      <h3>PAYDAYS</h3>
+      <div class="pfform"><label>Payroll target<select id="psMode"><option value="actual"${P.payrollMode === 'actual' ? ' selected' : ''}>Hours actually worked (Daily Tech Tool)</option><option value="fixed"${P.payrollMode !== 'actual' ? ' selected' : ''}>Fixed monthly amount</option></select></label>${f('psOn', 'Employer costs on wages (%)', P.payrollOnCostPct, 'number', '0.5')}${f('psFri', 'First tech payroll Friday', P.payrollFirstFriday, 'date')}${f('psRun', 'Fixed mode only: each payroll run ($)', P.payrollPerRun)}${f('psOwnPay', 'Each owner pay (1st and 15th), incl. deductions ($)', P.ownerPerPay)}</div>
+      <h3>STATUTORY HOLIDAYS</h3>
+      <div class="pfform"><label class="full">Dates, one per line (YYYY-MM-DD)<textarea id="psHol" rows="5">${esc((P.holidays || []).join('\n'))}</textarea></label></div>
+      <p><button type="button" class="qa send" id="psSave">Save the plan</button> <span id="pfSt" class="soon"></span></p></div>`;
+    $('psSave').onclick = async () => {
+      const n = idn => parseFloat($(idn).value) || 0;
+      const plan = { start: $('psStart').value || P.start, gstRate: 0.05, profitPct: n('psProfit'), taxPct: n('psTax'), vaultTarget: n('psVault'),
+        targets: { payroll: n('psPay'), owner: n('psOwn'), operating: n('psOp'), reserve: n('psRes') }, order: P.order,
+        extras: n('psLoan') ? [{ name: ex.name || 'Van and compressor loan (Home Pros 60%)', bucket: 'operating', amount: n('psLoan'), from: $('psLoanFrom').value.trim() }] : [],
+        ownerPayDays: [1, 15], ownerPerPay: n('psOwnPay'), payrollFirstFriday: $('psFri').value, payrollPerRun: n('psRun'), payrollMode: $('psMode').value, payrollOnCostPct: n('psOn'),
+        holidays: $('psHol').value.split(/\s+/).filter(x => /^\d{4}-\d{2}-\d{2}$/.test(x)), updatedAt: new Date().toISOString() };
+      $('psSave').disabled = true;
+      try { await root.HP_LIVE.change('penny', 'pfplan', d => { Object.keys(d).forEach(k => delete d[k]); Object.assign(d, plan); }); pfDesk(); }
+      catch (e) { $('psSave').disabled = false; $('pfSt').textContent = "That didn't save. Try again."; }
+    };
+    await say('Change any number and save. The dashboard uses it straight away.');
+    if (id === run) pfChoices('set');
+  }
+
   async function profitLoss(month) {
     const id = clear();
     S.office.select('penny');
@@ -6122,9 +6507,11 @@ Accounts assistant, Home Pros Group`;
     const Q = cq, st = Q.stub, chk = chequeCheck(st);
     const res = x => {
       const r = x.result || {}, line = (cls, l) => `<li class="${cls}">${esc(l)}</li>`;
-      return `${r.summary ? `<p>${esc(r.summary)}</p>` : ''}<ul>${(r.applied || []).map(l => line('okc', 'Paid: ' + l)).join('')}${(r.paid || []).map(l => line('', 'Already paid: ' + l)).join('')}${(r.held || []).map(l => line('warnc', 'Held: ' + l)).join('')}${(r.problems || []).map(l => line('warnc', l)).join('')}</ul>`;
+      const pp = x.status === 'held' && (r.proposedPayment || r.proposed), sp = (pp && pp.splits) || [];
+      const ok = pp ? `<div class="capprove"><p><b>Payment ready to apply:</b> one Check payment of ${$$(pp.amount)}, dated ${esc(fmtDate(pp.creditDate || ''))}, ref ${esc(pp.refNo || '')}, split across ${sp.length} invoice${sp.length === 1 ? '' : 's'}:</p><ul>${sp.map(t => `<li>WO ${esc(String(t.wo || ''))}: ${$$(t.amount)}</li>`).join('')}</ul><button class="qa send" data-capp="${esc(x.id)}">Approve: apply it in ServiceMonster</button> <span class="small" data-cappmsg="${esc(x.id)}"></span></div>` : '';
+      return `${r.summary ? `<p>${esc(r.summary)}</p>` : ''}<ul>${(r.applied || []).map(l => line('okc', 'Paid: ' + l)).join('')}${(r.paid || []).map(l => line('', 'Already paid: ' + l)).join('')}${(r.held || []).map(l => line('warnc', 'Held: ' + l)).join('')}${(r.problems || []).map(l => line('warnc', l)).join('')}</ul>${ok}`;
     };
-    const STATUS = { sent: 'Sent to Penny, waiting to start', working: 'Penny is working on it', done: 'Done', held: 'Done, with some held for you', problem: 'Needs you' };
+    const STATUS = { sent: 'Sent to Penny, waiting to start', working: 'Penny is working on it', done: 'Done', held: 'Checked, waiting for your OK', approved: 'Approved, Penny is applying it', problem: 'Needs you' };
     $('panel').innerHTML = `<div class="report questions chq"><h3>JAYMAN PAYMENTS</h3>
       ${Q.can.canRead ? `<div class="q"><h4>1. PHOTO OF THE STUB</h4>
         <label class="qa photo">${Q.photos.length ? 'Add another photo' : 'Take or choose a photo'}<input id="cphoto" type="file" accept="image/*" capture="environment" hidden></label>
@@ -6179,6 +6566,18 @@ Accounts assistant, Home Pros Group`;
     $('panel').querySelectorAll('button[data-cdel]').forEach(b => b.onclick = () => { Q.stub.lines.splice(+b.dataset.cdel, 1); Q.stub.edited = true; drawCheque(); });
     const ca = $('cadd'); if (ca) ca.onclick = () => { Q.stub.lines.push({ po: '', address: '', adjusts: 0, net: 0 }); Q.stub.edited = true; drawCheque(); };
     const ck = $('cok'); if (ck) ck.onchange = () => { Q.stub.keithChecked = ck.checked; refresh(); };
+    document.querySelectorAll('[data-capp]').forEach(b => b.onclick = async () => {
+      const x = Q.list.find(y => y.id === b.dataset.capp); if (!x) return;
+      const st = x.stub || {}, pp = (x.result || {}).proposedPayment || (x.result || {}).proposed || {}, msg = document.querySelector(`[data-cappmsg="${x.id}"]`);
+      if (!confirm(`Apply Jayman cheque ${st.chequeNo} (${$$(pp.amount)}) in ServiceMonster across ${(pp.splits || []).length} invoices?`)) return;
+      b.disabled = true; if (msg) msg.textContent = ' Sending to Penny...';
+      const at = new Date().toISOString();
+      try { await root.HP_LIVE.change('penny', 'cheques', d => { (d.items || []).forEach(y => { if (y.id === x.id && y.status === 'held') { y.status = 'approved'; y.approvedAt = at; } }); }); } catch (e) {}
+      const r = await root.HP_LIVE.startOrder({ id: 'ord-' + Date.now().toString(36), at, director: 'Penny', task: `Apply Jayman cheque ${st.chequeNo} (${$$(pp.amount)}) in ServiceMonster`, details: `Apply the proposed payment saved on the penny/cheques item with id ${x.id} (result.proposedPayment or result.proposed): one Check credit, date ${pp.creditDate}, ref ${pp.refNo}, amount ${pp.amount}, splits ${(pp.splits || []).map(t => 'WO ' + t.wo + ' ' + t.amount).join(', ')}. First re-check ServiceMonster: no payment with this cheque number already, and each invoice still owes at least its split; skip and report any that don't. Then set that penny/cheques item to status "done" with result.applied listing each WO paid and finishedAt.`, chequeId: x.id, status: 'sent', approvedAt: at, by: "Keith, on Penny's desk" });
+      if (r.ok) x.status = 'approved';
+      drawCheque();
+      say(r.ok ? `Approved. I'm applying cheque ${st.chequeNo} in ServiceMonster now. Check back here in a few minutes.` : "Approved, but I couldn't start my task. Try again in a minute, or ask Grace.");
+    });
     const sb = $('csend');
     if (sb) sb.onclick = async () => {
       const c0 = chequeCheck(Q.stub);
@@ -6478,7 +6877,7 @@ Accounts assistant, Home Pros Group`;
     addQ('hank', hq, `Hank's questions.`);
 
     // Grace closes
-    const notes = (((g('grace/notes') || {}).items) || []).filter(x => x.status !== 'done').map(x => 'To-do: ' + x.text);
+    const notes = (((g('grace/notes') || {}).items) || []).filter(x => x.status !== 'done' && x.who !== 'Rosa').map(x => 'To-do: ' + x.text);
     const need = [...notes, ...(rep ? kept('grace:', rep.needsYou).filter(x => !notes.some(n => n.slice(7, 40) && x.includes(n.slice(7, 40)))) : [])];
     steps.push({ id: 'grace', title: eve ? 'Before you head out' : 'What needs you today', lines: need.length ? need : ['Nothing else needs you right now.'], done: rep ? rep.done || [] : [], numbered: true, last: true,
       sayList: need.length ? [`That's everyone. Here's what needs you${eve ? ' before tomorrow' : ' today'}, most important first.`, ...need.map((x, i) => `${need.length > 1 ? `${i + 1}: ` : ''}${x}`)]
@@ -6533,7 +6932,7 @@ Accounts assistant, Home Pros Group`;
   function openItems(d) {
     const g = k => (d && d[k]) || null, out = [], add = (id, who, text, topic) => out.push({ id, who, text, ...(topic ? { topic } : {}) });
     const cleared = new Set((((g('grace/cleared') || {}).items) || []).map(x => x.key));
-    (((g('grace/notes') || {}).items) || []).filter(x => x.status !== 'done').forEach(x => add('note:' + x.id, 'Grace', x.text));
+    (((g('grace/notes') || {}).items) || []).filter(x => x.status !== 'done' && x.who !== 'Rosa').forEach(x => add('note:' + x.id, 'Grace', x.text));
     const rem = g('rosa/reminders') || {};
     [...(rem.toCall || []), ...((rem.pending && rem.pending.call) || [])].forEach(x => add('call:' + x.wo, 'Rosa', `Call or text ${first(x.name)} ${x.phone || ''} about ${x.day || ''} ${x.time || ''} (WO ${x.wo}).`));
     const rv = g('eddie/reviews') || {}, sentWo = new Set((rv.sent || []).map(x => String(x.wo))), seen = new Set();
@@ -7580,3 +7979,5 @@ ${c.ctx || '(the records could not be loaded in this view)'}`;
 </script>
 </body>
 </html>
+
+</body></html>
