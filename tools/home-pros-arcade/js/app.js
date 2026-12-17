@@ -2418,9 +2418,11 @@ Accounts assistant, Home Pros Group`;
     const Q = cq, st = Q.stub, chk = chequeCheck(st);
     const res = x => {
       const r = x.result || {}, line = (cls, l) => `<li class="${cls}">${esc(l)}</li>`;
-      return `${r.summary ? `<p>${esc(r.summary)}</p>` : ''}<ul>${(r.applied || []).map(l => line('okc', 'Paid: ' + l)).join('')}${(r.paid || []).map(l => line('', 'Already paid: ' + l)).join('')}${(r.held || []).map(l => line('warnc', 'Held: ' + l)).join('')}${(r.problems || []).map(l => line('warnc', l)).join('')}</ul>`;
+      const pp = x.status === 'held' && (r.proposedPayment || r.proposed), sp = (pp && pp.splits) || [];
+      const ok = pp ? `<div class="capprove"><p><b>Payment ready to apply:</b> one Check payment of ${$$(pp.amount)}, dated ${esc(fmtDate(pp.creditDate || ''))}, ref ${esc(pp.refNo || '')}, split across ${sp.length} invoice${sp.length === 1 ? '' : 's'}:</p><ul>${sp.map(t => `<li>WO ${esc(String(t.wo || ''))}: ${$$(t.amount)}</li>`).join('')}</ul><button class="qa send" data-capp="${esc(x.id)}">Approve: apply it in ServiceMonster</button> <span class="small" data-cappmsg="${esc(x.id)}"></span></div>` : '';
+      return `${r.summary ? `<p>${esc(r.summary)}</p>` : ''}<ul>${(r.applied || []).map(l => line('okc', 'Paid: ' + l)).join('')}${(r.paid || []).map(l => line('', 'Already paid: ' + l)).join('')}${(r.held || []).map(l => line('warnc', 'Held: ' + l)).join('')}${(r.problems || []).map(l => line('warnc', l)).join('')}</ul>${ok}`;
     };
-    const STATUS = { sent: 'Sent to Penny, waiting to start', working: 'Penny is working on it', done: 'Done', held: 'Done, with some held for you', problem: 'Needs you' };
+    const STATUS = { sent: 'Sent to Penny, waiting to start', working: 'Penny is working on it', done: 'Done', held: 'Checked, waiting for your OK', approved: 'Approved, Penny is applying it', problem: 'Needs you' };
     $('panel').innerHTML = `<div class="report questions chq"><h3>JAYMAN PAYMENTS</h3>
       ${Q.can.canRead ? `<div class="q"><h4>1. PHOTO OF THE STUB</h4>
         <label class="qa photo">${Q.photos.length ? 'Add another photo' : 'Take or choose a photo'}<input id="cphoto" type="file" accept="image/*" capture="environment" hidden></label>
@@ -2475,6 +2477,18 @@ Accounts assistant, Home Pros Group`;
     $('panel').querySelectorAll('button[data-cdel]').forEach(b => b.onclick = () => { Q.stub.lines.splice(+b.dataset.cdel, 1); Q.stub.edited = true; drawCheque(); });
     const ca = $('cadd'); if (ca) ca.onclick = () => { Q.stub.lines.push({ po: '', address: '', adjusts: 0, net: 0 }); Q.stub.edited = true; drawCheque(); };
     const ck = $('cok'); if (ck) ck.onchange = () => { Q.stub.keithChecked = ck.checked; refresh(); };
+    document.querySelectorAll('[data-capp]').forEach(b => b.onclick = async () => {
+      const x = Q.list.find(y => y.id === b.dataset.capp); if (!x) return;
+      const st = x.stub || {}, pp = (x.result || {}).proposedPayment || (x.result || {}).proposed || {}, msg = document.querySelector(`[data-cappmsg="${x.id}"]`);
+      if (!confirm(`Apply Jayman cheque ${st.chequeNo} (${$$(pp.amount)}) in ServiceMonster across ${(pp.splits || []).length} invoices?`)) return;
+      b.disabled = true; if (msg) msg.textContent = ' Sending to Penny...';
+      const at = new Date().toISOString();
+      try { await root.HP_LIVE.change('penny', 'cheques', d => { (d.items || []).forEach(y => { if (y.id === x.id && y.status === 'held') { y.status = 'approved'; y.approvedAt = at; } }); }); } catch (e) {}
+      const r = await root.HP_LIVE.startOrder({ id: 'ord-' + Date.now().toString(36), at, director: 'Penny', task: `Apply Jayman cheque ${st.chequeNo} (${$$(pp.amount)}) in ServiceMonster`, details: `Apply the proposed payment saved on the penny/cheques item with id ${x.id} (result.proposedPayment or result.proposed): one Check credit, date ${pp.creditDate}, ref ${pp.refNo}, amount ${pp.amount}, splits ${(pp.splits || []).map(t => 'WO ' + t.wo + ' ' + t.amount).join(', ')}. First re-check ServiceMonster: no payment with this cheque number already, and each invoice still owes at least its split; skip and report any that don't. Then set that penny/cheques item to status "done" with result.applied listing each WO paid and finishedAt.`, chequeId: x.id, status: 'sent', approvedAt: at, by: "Keith, on Penny's desk" });
+      if (r.ok) x.status = 'approved';
+      drawCheque();
+      say(r.ok ? `Approved. I'm applying cheque ${st.chequeNo} in ServiceMonster now. Check back here in a few minutes.` : "Approved, but I couldn't start my task. Try again in a minute, or ask Grace.");
+    });
     const sb = $('csend');
     if (sb) sb.onclick = async () => {
       const c0 = chequeCheck(Q.stub);

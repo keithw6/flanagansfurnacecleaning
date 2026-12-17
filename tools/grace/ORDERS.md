@@ -58,7 +58,9 @@ approvedAt, result, problems, finishedAt, session}]}`. Pin `if_version` on every
    - **Penny** (money): tools/penny (README.md, brief.mjs, payoff.mjs for payments: a payment
      is POST /credits with splits). Jayman cheques: the jayman-payments skill rules
      (match to the cent; never apply more than an invoice's balance; check for payments
-     already entered first).
+     already entered first). An order from Penny's desk "Apply Jayman cheque ..." carries
+     `chequeId`: apply that `penny/cheques` item's proposed payment, then set the item's status
+     to "done" (result.applied = each WO paid, finishedAt), or "problem" with the reason.
    - **Max** (reviews, contacts, posts, website articles): tools/max. Publishing an approved
      article: tools/max/ARTICLE-TASK.md Part 3 (the homeprosgroup.com publisher). **Hank** (purchasing): arcade doc
      `hank/list`. **Eddie** (email): this task has no Gmail, so say what Eddie needs and
