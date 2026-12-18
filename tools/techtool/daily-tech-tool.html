@@ -450,6 +450,8 @@ const PF = (() => {
     const t = Object.assign({}, plan.targets);
     if (plan.payrollMode === 'actual') t.payroll = withOnCost(wagesIn(wages, month + '-01', month < today.slice(0, 7) ? month + '-31' : today), plan);
     (plan.extras || []).forEach(x => { if (x && (!x.from || month >= x.from)) t[x.bucket] = (+t[x.bucket] || 0) + (+x.amount || 0); });
+    // Keith, Dec 18 2026: Operating = fixed bills plus the fuel, supplies and meals receipts logged that month.
+    if (plan.operatingReceipts && plan.receipts && plan.receipts[month]) t.operating = r2((+t.operating || 0) + (+plan.receipts[month].total || 0));
     return t;
   }
   function allocate(amount, plan, T, filled) {
@@ -1237,8 +1239,9 @@ function renderOffice() {
 }
 /* Profit First mini: Penny's numbers from Head office, copied here by the "Penny · Profit First numbers to the Daily Tech Tool" task (pf/main). */
 function pfMiniHtml(src) {
-  const pf = src || (oData && oData.pf), T0 = !!(pf && pf.test);
-  if (!pf || !pf.plan) return "";
+  const pf0 = src || (oData && oData.pf), T0 = !!(pf0 && pf0.test);
+  if (!pf0 || !pf0.plan) return "";
+  const pf = pf0.receipts ? Object.assign({}, pf0, {plan: Object.assign({}, pf0.plan, {receipts: pf0.receipts})}) : pf0;
   let R; try { R = PF.compute(pf.plan, PF.mergeDeposits(pf.deposits || [], {items: pf.cheques || []}), today, pf.wages || {}); } catch (e) { return ""; }
   const M = R.month, pc = M.total ? Math.round(M.covered / M.total * 100) : 0, pe = M.total ? Math.round(M.expected / M.total * 100) : 0;
   const mname = parseKey(M.month + "-01").toLocaleDateString("en-CA", {month: "long"});

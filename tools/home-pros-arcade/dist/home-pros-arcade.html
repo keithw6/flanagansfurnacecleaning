@@ -992,6 +992,8 @@ const PF = (() => {
     const t = Object.assign({}, plan.targets);
     if (plan.payrollMode === 'actual') t.payroll = withOnCost(wagesIn(wages, month + '-01', month < today.slice(0, 7) ? month + '-31' : today), plan);
     (plan.extras || []).forEach(x => { if (x && (!x.from || month >= x.from)) t[x.bucket] = (+t[x.bucket] || 0) + (+x.amount || 0); });
+    // Keith, Dec 18 2026: Operating = fixed bills plus the fuel, supplies and meals receipts logged that month.
+    if (plan.operatingReceipts && plan.receipts && plan.receipts[month]) t.operating = r2((+t.operating || 0) + (+plan.receipts[month].total || 0));
     return t;
   }
   function allocate(amount, plan, T, filled) {
@@ -6100,10 +6102,14 @@ window.HP_OFFICE_DATA = {"generatedAt":"2026-11-16T09:01:02","capacity":{"from":
       pfData = { test: t, planDoc: t.plan, billed: t.billed || null, deposits, rawDeposits: [], transfers: {}, wages, R: PF.compute(t.plan, deposits, pfToday(), wages) };
       return pfData;
     }
-    const [plan, dep, tr, chq, wg, bl] = await Promise.all([L.doc('penny', 'pfplan'), L.doc('penny', 'pfdeposits'), L.doc('penny', 'pftransfers'), L.cheques(), L.doc('penny', 'pfwages'), L.doc('penny', 'pfbilled').catch(() => null)]);
+    let [plan, dep, tr, chq, wg, bl] = await Promise.all([L.doc('penny', 'pfplan'), L.doc('penny', 'pfdeposits'), L.doc('penny', 'pftransfers'), L.cheques(), L.doc('penny', 'pfwages'), L.doc('penny', 'pfbilled').catch(() => null)]);
     if (plan === undefined && dep === undefined) return null;
     const deposits = PF.mergeDeposits((dep && dep.items) || [], chq);
     const wages = (wg && wg.days) || {};
+    const mk = pfToday().slice(0, 7), ex = await L.doc('penny', 'expenses-' + mk).catch(() => null), rc = { total: 0, fuel: 0, supplies: 0, meals: 0 };
+    ((ex && ex.items) || []).forEach(x => { const c = String(x.category || ''), a = +x.amount || 0, k = /fuel/i.test(c) ? 'fuel' : /suppl/i.test(c) ? 'supplies' : /meal/i.test(c) ? 'meals' : ''; if (k && !x.removed) { rc[k] += a; rc.total += a; } });
+    Object.keys(rc).forEach(k => { rc[k] = Math.round(rc[k] * 100) / 100; });
+    if (plan) plan = Object.assign({}, plan, { receipts: { [mk]: rc } });
     pfData = { planDoc: plan || null, billed: bl && bl.total != null ? bl : null, deposits, rawDeposits: (dep && dep.items) || [], transfers: (tr && tr.weeks) || {}, wages, R: PF.compute(plan, deposits, pfToday(), wages) };
     return pfData;
   }
@@ -6180,6 +6186,7 @@ window.HP_OFFICE_DATA = {"generatedAt":"2026-11-16T09:01:02","capacity":{"from":
       ${M.payrollActual ? (() => { const ppl = {}; Object.keys(D.wages).filter(k => k.slice(0, 7) === M.month && k <= today).forEach(k => { const p = (D.wages[k] && D.wages[k].people) || {}; Object.keys(p).forEach(n => { ppl[n] = ppl[n] || { hours: 0, wages: 0 }; ppl[n].hours += +p[n].hours || 0; ppl[n].wages += +p[n].wages || 0; }); });
         const list = Object.keys(ppl).map(n => `${esc(n)} ${ppl[n].hours.toFixed(1)} h (${$$(ppl[n].wages)})`).join(', ');
         return `<p class="soon">Payroll floats with the hours logged in the Daily Tech Tool: ${list || 'no hours logged yet this month'}, plus ${esc(P.payrollOnCostPct)}% employer costs (CPP, EI, WCB).${M.payrollProjected != null ? ` At this pace the month comes to about ${$$(M.payrollProjected)}.` : ''}</p>`; })() : ''}
+      ${P.operatingReceipts && P.receipts && P.receipts[M.month] ? (() => { const rc = P.receipts[M.month]; return `<p class="soon">Operating = fixed bills ${$$(P.targets.operating)} + receipts logged this month ${$$(rc.total)} (fuel ${$$(rc.fuel)}, supplies ${$$(rc.supplies)}, meals ${$$(rc.meals)}). It grows as receipts come in.</p>`; })() : ''}
       ${loanNote ? `<p class="soon">${loanNote}</p>` : ''}
       <p>Also set aside this month: GST <b>${$$(M.sum.gst)}</b> · Profit (${esc(P.profitPct)}%) <b>${$$(M.sum.profit)}</b> · Corporate tax (${esc(P.taxPct)}% of the surplus) <b>${$$(M.sum.tax)}</b> · Surplus kept in chequing <b>${$$(M.sum.surplus)}</b></p>
       <h3>TRANSFER LIST · ${esc(pfDate(W.T).toUpperCase())} ${done ? '<span class="tag ok">DONE</span>' : ''}</h3>
@@ -6288,7 +6295,7 @@ window.HP_OFFICE_DATA = {"generatedAt":"2026-11-16T09:01:02","capacity":{"from":
     $('panel').innerHTML = `<div class="report pf"><h3>PROFIT FIRST SETTINGS</h3>
       <div class="pfform">${f('psStart', 'Start date', P.start, 'date')}${f('psProfit', 'Profit % of each deposit', P.profitPct, 'number', '0.5')}${f('psTax', 'Corporate tax % of the surplus', P.taxPct, 'number', '0.5')}${f('psVault', 'Vault target ($)', P.vaultTarget)}</div>
       <h3>MONTHLY TARGETS</h3>
-      <div class="pfform">${f('psPay', 'Payroll, fixed mode only', t.payroll)}${f('psOwn', 'Owner Pay', t.owner)}${f('psOp', 'Operating (overhead, fuel, insurance)', t.operating)}${f('psRes', 'Truck &amp; Equipment Reserve', t.reserve)}
+      <div class="pfform">${f('psPay', 'Payroll, fixed mode only', t.payroll)}${f('psOwn', 'Owner Pay', t.owner)}${f('psOp', P.operatingReceipts ? 'Operating: fixed monthly bills' : 'Operating (overhead, fuel, insurance)', t.operating)}<label>Add receipts logged each month to Operating<select id="psRc"><option value="yes"${P.operatingReceipts ? ' selected' : ''}>Yes: fuel, supplies and meals</option><option value="no"${P.operatingReceipts ? '' : ' selected'}>No</option></select></label>${f('psRes', 'Truck &amp; Equipment Reserve', t.reserve)}
         ${f('psLoan', 'Van loan, Home Pros share ($/month)', ex.amount)}${f('psLoanFrom', 'Loan starts (YYYY-MM)', ex.from, 'text')}</div>
       <h3>PAYDAYS</h3>
       <div class="pfform"><label>Payroll target<select id="psMode"><option value="actual"${P.payrollMode === 'actual' ? ' selected' : ''}>Hours actually worked (Daily Tech Tool)</option><option value="fixed"${P.payrollMode !== 'actual' ? ' selected' : ''}>Fixed monthly amount</option></select></label>${f('psOn', 'Employer costs on wages (%)', P.payrollOnCostPct, 'number', '0.5')}${f('psFri', 'First tech payroll Friday', P.payrollFirstFriday, 'date')}${f('psRun', 'Fixed mode only: each payroll run ($)', P.payrollPerRun)}${f('psOwnPay', 'Each owner pay (1st and 15th), incl. deductions ($)', P.ownerPerPay)}</div>
@@ -6300,7 +6307,7 @@ window.HP_OFFICE_DATA = {"generatedAt":"2026-11-16T09:01:02","capacity":{"from":
       const plan = { start: $('psStart').value || P.start, gstRate: 0.05, profitPct: n('psProfit'), taxPct: n('psTax'), vaultTarget: n('psVault'),
         targets: { payroll: n('psPay'), owner: n('psOwn'), operating: n('psOp'), reserve: n('psRes') }, order: P.order,
         extras: n('psLoan') ? [{ name: ex.name || 'Van and compressor loan (Home Pros 60%)', bucket: 'operating', amount: n('psLoan'), from: $('psLoanFrom').value.trim() }] : [],
-        ownerPayDays: [1, 15], ownerPerPay: n('psOwnPay'), payrollFirstFriday: $('psFri').value, payrollPerRun: n('psRun'), payrollMode: $('psMode').value, payrollOnCostPct: n('psOn'),
+        ownerPayDays: [1, 15], ownerPerPay: n('psOwnPay'), payrollFirstFriday: $('psFri').value, payrollPerRun: n('psRun'), payrollMode: $('psMode').value, payrollOnCostPct: n('psOn'), operatingReceipts: $('psRc').value === 'yes',
         holidays: $('psHol').value.split(/\s+/).filter(x => /^\d{4}-\d{2}-\d{2}$/.test(x)), updatedAt: new Date().toISOString() };
       $('psSave').disabled = true;
       try { await root.HP_LIVE.change('penny', 'pfplan', d => { Object.keys(d).forEach(k => delete d[k]); Object.assign(d, plan); }); pfDesk(); }
