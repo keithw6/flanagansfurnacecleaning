@@ -657,6 +657,7 @@ body.street .cash, body.office .cash { visibility: hidden; }
 .report.pf.pftest h3 { color: #d3b5ff; }
 .report.pf.pftest .pfbar i { background: #b07cff; }
 .report.pf .pfbar i.bill { background: repeating-linear-gradient(45deg, #2f7fd0 0 6px, #63aef0 6px 12px); }
+.report.pf .pfgoal { font-size: 24px; margin: 4px 0 10px; white-space: normal; } .report.pf .pfgoal b { font-size: 34px; } .report.pf .pfgoal.ok b { color: #6fe05f; } .report.pf .pfgoal.bad b { color: #ff8a6b; } .report.pf .pfgoal small { display: block; font-size: 17px; color: var(--dim); }
 .report.pf .pfkey { font-size: 16px; color: var(--dim); white-space: normal; margin: -6px 0 12px; }
 .report.pf .pfkey .k { display: inline-block; width: 14px; height: 12px; margin: 0 4px 0 10px; vertical-align: -1px; background: var(--edge); }
 .report.pf .pfkey .k:first-child { margin-left: 0; }
@@ -6148,9 +6149,12 @@ window.HP_OFFICE_DATA = {"generatedAt":"2026-11-16T09:01:02","capacity":{"from":
     let I = null; if (B) { try { I = PF.compute(D.planDoc, D.deposits.concat(B.owed > 0 ? [{ id: 'billed-owed', date: today, amount: B.owed }] : []), today, D.wages).month; } catch (e) { } }
     const pctIf = I && I.total ? Math.round(I.covered / I.total * 100) : pctCovered, trackIf = I ? I.covered >= M.expected : M.onPace;
     // Keith, Dec 18 2026: judge the month on billed work; deposits are shown beside it.
+    // "% to goal": what came in (or was billed), after GST and profit come off, against the month's costs. Can pass 100%.
+    const goalPct = r => r && r.total ? Math.round((r.sum.in - r.sum.gst - r.sum.profit) / r.total * 100) : 0, gB = goalPct(I || M), gD = goalPct(M);
     const H = I || M, coverH = !I ? cover : I.remaining <= 0 ? 'Covered by work billed so far' : I.coverDate === 'after' ? 'Not covered this month at this pace' : I.coverDate ? `About ${esc(pfDate(I.coverDate))} at this pace` : cover;
     $('panel').innerHTML = `<div class="report pf${T0 ? ' pftest' : ''}">${testBan}
       <h3>${T0 ? 'TEST · ' : ''}PROFIT FIRST · ${esc(pfMonthName(M.month).toUpperCase())}</h3>${pre}
+      ${R.started ? `<p class="pfgoal ${(I ? trackIf : M.onPace) ? 'ok' : 'bad'}">You're at <b>${gB}%</b> of ${esc(pfMonthName(M.month))}'s goal${I ? ' on work billed' : ''}. Should be ${pctExpected}% by today.${I ? ` <small>Deposited so far: ${gD}%.</small>` : ''}</p>` : ''}
       <div class="kpis headline">
         <div>Still to cover this month${I ? ' <small style="display:inline">(counting billed work)</small>' : ''}<br><span class="big ${H.remaining > 0 && !trackIf && R.started ? 'neg' : ''}">${$$(H.remaining)}</span><small>${coverH}</small></div>
         <div>Covered${I ? ' by billed work' : ''}<br><span class="big">${pctIf}%</span><small>${$$(H.covered)} of ${$$(M.total)}${I ? ` · deposited so far ${pctCovered}% (${$$(M.covered)})` : ''}</small></div>
@@ -6203,10 +6207,10 @@ window.HP_OFFICE_DATA = {"generatedAt":"2026-11-16T09:01:02","capacity":{"from":
       try { await root.HP_LIVE.change('penny', 'pfdeposits', d => { (d.items || []).forEach(x => { if (x.id === did) { x.removed = true; x.removedAt = new Date().toISOString(); } }); }); pfDesk(); }
       catch (e) { b.disabled = false; }
     });
-    if (T0) { await say(`This is a test, boss: December as if Profit First started Dec 1. ${I ? (I.remaining <= 0 ? `Counting work billed, the month is covered; ${$$(B.owed)} of it is still to come in.` : `${$$(I.remaining)} still to cover counting work billed, ${trackIf ? 'on track' : 'behind where it should be today'}.`) : `${$$(M.remaining)} still to cover, ${M.onPace ? 'on pace' : 'behind where it should be today'}.`}`); if (id === run) pfChoices('dash'); return; }
+    if (T0) { await say(`This is a test, boss: December as if Profit First started Dec 1. You're at ${gB}% of the month's goal${I ? ' on work billed' : ''}, ${pctExpected}% by today is the target. ${I ? (I.remaining <= 0 ? `Counting work billed, the month is covered; ${$$(B.owed)} of it is still to come in.` : `${$$(I.remaining)} still to cover counting work billed, ${trackIf ? 'on track' : 'behind where it should be today'}.`) : `${$$(M.remaining)} still to cover, ${M.onPace ? 'on pace' : 'behind where it should be today'}.`}`); if (id === run) pfChoices('dash'); return; }
     await say(!R.started ? `Profit First starts ${pfDate(P.start)}, boss. Here are the targets: ${$$(M.total)} a month, about ${$$(M.perDay)} a working day.`
       : M.remaining <= 0 ? `This month's costs are covered, boss. Everything coming in now is profit, tax and surplus.`
-      : I ? (I.remaining <= 0 ? `Work billed so far covers this month, boss. ${$$(M.covered)} of it is deposited; ${$$(B.owed)} is still to come in.` : `${$$(I.remaining)} still to cover this month, counting work billed. ${trackIf ? "We're on track." : "We're behind where we should be today."} ${$$(B.owed)} of it is billed and not paid yet.`)
+      : I ? `You're at ${gB}% of the month's goal on work billed (deposited ${gD}%). ` + (I.remaining <= 0 ? `Work billed so far covers this month, boss. ${$$(M.covered)} of it is deposited; ${$$(B.owed)} is still to come in.` : `${$$(I.remaining)} still to cover this month, counting work billed. ${trackIf ? "We're on track." : "We're behind where we should be today."} ${$$(B.owed)} of it is billed and not paid yet.`)
       : `${$$(M.remaining)} still to cover this month so far. ${M.onPace ? "We're on pace." : "We're behind where we should be today."}`);
     if (id === run) pfChoices('dash');
   }

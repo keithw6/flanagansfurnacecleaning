@@ -118,6 +118,7 @@ dialog .in{padding:20px}
 .pfmini.pftest{border:3px dashed #8b4fe0;background:color-mix(in srgb,#8b4fe0 13%,var(--card))}
 .pfmini.pftest .pfmbar i{background:#8b4fe0}
 .pfmbar em{position:absolute;left:0;top:0;bottom:0;border-radius:6px;background:repeating-linear-gradient(45deg,#2f7fd0 0 5px,#63aef0 5px 10px)}
+.pfgoal{font-size:16px;margin:6px 0 2px}.pfgoal b{font-size:22px}
 .pfkey{font-size:13px;color:var(--mute,#667)}
 .pfkey .k{display:inline-block;width:12px;height:10px;border-radius:2px;margin:0 3px 0 6px;background:var(--ok);vertical-align:-1px}
 .pfkey .k:first-child{margin-left:0}
@@ -1247,8 +1248,10 @@ function pfMiniHtml(src) {
   const B = pf.billed && String(pf.billed.from).slice(0, 7) === M.month && (R.started || T0) ? pf.billed : null;
   let I = null; if (B) { try { I = PF.compute(pf.plan, PF.mergeDeposits(pf.deposits || [], {items: pf.cheques || []}).concat(B.owed > 0 ? [{id: "billed-owed", date: today, amount: B.owed}] : []), today, pf.wages || {}).month; } catch (e) {} }
   const pi = I && I.total ? Math.round(I.covered / I.total * 100) : pc, trackIf = I ? I.covered >= M.expected : M.onPace;
+  const goalPct = r => r && r.total ? Math.round((r.sum.in - r.sum.gst - r.sum.profit) / r.total * 100) : 0, gB = goalPct(I || M), gD = goalPct(M);
   const H = I || M, coverH = !I ? cover : I.remaining <= 0 ? "Covered by work billed" : I.coverDate === "after" ? "Not covered this month at this pace" : I.coverDate ? "Covered about " + fd(I.coverDate) + " at this pace" : cover;
   return '<div class="pfmini' + (T0 ? " pftest" : R.started && !trackIf && H.remaining > 0 ? " behind" : "") + '">' + (T0 ? '<div class="testban"><b>TEST, NOT REAL MONEY.</b> ' + esc(pf.note || "") + '</div>' : '') + '<div class="row" style="justify-content:space-between"><b>' + (T0 ? "TEST · " : "") + 'Profit First · ' + esc(mname) + '</b><span class="mute">' + esc(coverH) + '</span></div>' +
+    (R.started ? '<p class="pfgoal">You\'re at <b style="color:' + ((I ? trackIf : M.onPace) ? 'var(--ok)' : 'var(--warn)') + '">' + gB + '%</b> of ' + esc(mname) + '\'s goal' + (I ? ' on work billed' : '') + '. Should be ' + pe + '% by today.' + (I ? ' <span class="mute">Deposited: ' + gD + '%.</span>' : '') + '</p>' : '') +
     '<div class="pfmrow"><div><span class="big">' + esc(money0(H.remaining)) + '</span><span class="mute"> still to cover' + (I ? ', counting billed work' : '') + '</span></div><div class="mute">' + esc(money0(H.covered) + " of " + money0(M.total) + " (" + pi + "%)" + (R.started ? ", should be " + pe + "% today" : "") + (I ? ". Deposited " + money0(M.covered) + " (" + pc + "%)" : "")) + '</div></div>' +
     '<div class="pfmbar">' + (B ? '<em style="width:' + Math.min(100, pi) + '%"></em>' : '') + '<i style="width:' + Math.min(100, pc) + '%"></i><b style="left:' + Math.min(100, pe) + '%"></b></div>' +
     (function () { if (!B) return "";
