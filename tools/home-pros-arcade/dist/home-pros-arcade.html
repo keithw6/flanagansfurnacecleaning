@@ -6147,29 +6147,31 @@ window.HP_OFFICE_DATA = {"generatedAt":"2026-11-16T09:01:02","capacity":{"from":
     const B = D.billed && String(D.billed.from).slice(0, 7) === M.month && (R.started || T0) ? D.billed : null;
     let I = null; if (B) { try { I = PF.compute(D.planDoc, D.deposits.concat(B.owed > 0 ? [{ id: 'billed-owed', date: today, amount: B.owed }] : []), today, D.wages).month; } catch (e) { } }
     const pctIf = I && I.total ? Math.round(I.covered / I.total * 100) : pctCovered, trackIf = I ? I.covered >= M.expected : M.onPace;
+    // Keith, Dec 18 2026: judge the month on billed work; deposits are shown beside it.
+    const H = I || M, coverH = !I ? cover : I.remaining <= 0 ? 'Covered by work billed so far' : I.coverDate === 'after' ? 'Not covered this month at this pace' : I.coverDate ? `About ${esc(pfDate(I.coverDate))} at this pace` : cover;
     $('panel').innerHTML = `<div class="report pf${T0 ? ' pftest' : ''}">${testBan}
       <h3>${T0 ? 'TEST · ' : ''}PROFIT FIRST · ${esc(pfMonthName(M.month).toUpperCase())}</h3>${pre}
       <div class="kpis headline">
-        <div>Still to cover this month<br><span class="big ${M.remaining > 0 && !M.onPace && R.started ? 'neg' : ''}">${$$(M.remaining)}</span><small>${cover}</small></div>
-        <div>Covered<br><span class="big">${pctCovered}%</span><small>${$$(M.covered)} of ${$$(M.total)}</small></div>
+        <div>Still to cover this month${I ? ' <small style="display:inline">(counting billed work)</small>' : ''}<br><span class="big ${H.remaining > 0 && !trackIf && R.started ? 'neg' : ''}">${$$(H.remaining)}</span><small>${coverH}</small></div>
+        <div>Covered${I ? ' by billed work' : ''}<br><span class="big">${pctIf}%</span><small>${$$(H.covered)} of ${$$(M.total)}${I ? ` · deposited so far ${pctCovered}% (${$$(M.covered)})` : ''}</small></div>
         <div>Should be by today<br><span class="big">${pctExpected}%</span><small>${M.worked} of ${M.workDays} working days · ${$$(M.perDay)} a day</small></div>
         <div>Deposits this month<br><span class="big">${$$(M.sum.in)}</span><small>${monthDeps.length} deposit${monthDeps.length === 1 ? '' : 's'}</small></div>
       </div>
-      <div class="pfwide"><span class="pfbar">${B ? `<i class="bill" style="width:${Math.min(100, pctIf)}%"></i>` : ''}<i class="${R.started && !M.onPace ? 'warn' : ''}" style="width:${Math.max(0, Math.min(100, pctCovered))}%"></i></span><span class="pfmark" style="left:${Math.min(100, pctExpected)}%" title="Where it should be today"></span></div>
-      ${B ? `<p class="pfkey"><span class="k kc"></span>Collected ${pctCovered}% <span class="k kb"></span>Billed, not paid yet +${Math.max(0, pctIf - pctCovered)}% <span class="k km"></span>Should be ${pctExpected}% by today · <b class="${trackIf ? 'ok' : 'bad'}">Counting what's billed: ${I && I.remaining <= 0 ? 'the month is covered' : trackIf ? 'on track' : 'behind'}</b></p>` : ''}
+      <div class="pfwide"><span class="pfbar">${B ? `<i class="bill" style="width:${Math.min(100, pctIf)}%"></i>` : ''}<i class="${R.started && !trackIf ? 'warn' : ''}" style="width:${Math.max(0, Math.min(100, pctCovered))}%"></i></span><span class="pfmark" style="left:${Math.min(100, pctExpected)}%" title="Where it should be today"></span></div>
+      ${B ? `<p class="pfkey"><span class="k kc"></span>Deposited ${pctCovered}% <span class="k kb"></span>Billed, not paid yet +${Math.max(0, pctIf - pctCovered)}% <span class="k km"></span>Should be ${pctExpected}% by today · <b class="${trackIf ? 'ok' : 'bad'}">${I && I.remaining <= 0 ? 'Billed work covers the month' : trackIf ? 'On track' : 'Behind'}</b></p>` : ''}
       ${R.prevShort > 0 ? `<p class="warnline">Last month ended ${$$(R.prevShort)} short. Per the plan, the Vault absorbs it.</p>` : ''}
       ${(() => { if (!B) return '';
         const ifAll = !I ? '' : I.remaining <= 0 ? `If everything billed so far comes in, this month is <b>covered</b>, with ${$$(I.sum.tax + I.sum.surplus)} left over for corporate tax and surplus.`
           : `If everything billed so far comes in, this month is <b>${I.total ? Math.round(I.covered / I.total * 100) : 0}% covered</b>, ${$$(I.remaining)} still short.`;
         return `<h3>BILLED ${esc(pfDate(B.from).toUpperCase())} TO ${esc(pfDate(B.to).toUpperCase())}</h3>
-      <p class="soon">Collected (above) is what Profit First runs on. This is the work invoiced in the same days, so you can see the money that's still coming.</p>
+      <p class="soon">How the month is doing is judged on this: work billed. The money is only split into the accounts (and the transfer list below) once it's deposited.</p>
       <div class="kpis"><div>Billed<br><span class="big">${$$(B.total)}</span><small>${B.count} invoices, with GST</small></div>
         <div>Collected of that<br><span class="big">${$$(B.collected)}</span><small>${B.total ? Math.round(B.collected / B.total * 100) : 0}% so far</small></div>
         <div>Still to come<br><span class="big">${$$(B.owed)}</span><small>billed, not paid yet</small></div></div>
       <table><tr><th>Who</th><th>Invoices</th><th>Billed</th><th>Still owed</th></tr>${(B.groups || []).map(g => `<tr><td>${esc(g.name)}${g.who ? `<br><small>${esc(g.who)}</small>` : ''}</td><td>${g.count}</td><td>${$$(g.billed)}</td><td>${$$(g.owed)}</td></tr>`).join('')}</table>
       <p>${ifAll}</p>${B.note ? `<p class="soon">${esc(B.note)}</p>` : ''}`; })()}
       <h3>THIS MONTH'S COSTS</h3>
-      <table class="pfcost"><tr><th>Account</th><th>Target</th><th>Covered</th><th></th></tr>${rows}
+      <table class="pfcost"><tr><th>Account</th><th>Target</th><th>${I ? 'Deposited' : 'Covered'}</th><th></th></tr>${rows}
         <tr><td><b>Total</b></td><td><b>${$$(M.total)}</b></td><td><b>${$$(M.covered)}</b></td><td></td></tr></table>
       ${M.payrollActual ? (() => { const ppl = {}; Object.keys(D.wages).filter(k => k.slice(0, 7) === M.month && k <= today).forEach(k => { const p = (D.wages[k] && D.wages[k].people) || {}; Object.keys(p).forEach(n => { ppl[n] = ppl[n] || { hours: 0, wages: 0 }; ppl[n].hours += +p[n].hours || 0; ppl[n].wages += +p[n].wages || 0; }); });
         const list = Object.keys(ppl).map(n => `${esc(n)} ${ppl[n].hours.toFixed(1)} h (${$$(ppl[n].wages)})`).join(', ');
@@ -6201,10 +6203,11 @@ window.HP_OFFICE_DATA = {"generatedAt":"2026-11-16T09:01:02","capacity":{"from":
       try { await root.HP_LIVE.change('penny', 'pfdeposits', d => { (d.items || []).forEach(x => { if (x.id === did) { x.removed = true; x.removedAt = new Date().toISOString(); } }); }); pfDesk(); }
       catch (e) { b.disabled = false; }
     });
-    if (T0) { await say(`This is a test, boss: December as if Profit First started Dec 1. ${$$(M.remaining)} still to cover, ${M.onPace ? 'on pace' : 'behind where it should be today'}.${T0.billed ? ` We've billed ${$$(T0.billed.total)} in those days; ${$$(T0.billed.owed)} of it is still to come in.` : ''}`); if (id === run) pfChoices('dash'); return; }
+    if (T0) { await say(`This is a test, boss: December as if Profit First started Dec 1. ${I ? (I.remaining <= 0 ? `Counting work billed, the month is covered; ${$$(B.owed)} of it is still to come in.` : `${$$(I.remaining)} still to cover counting work billed, ${trackIf ? 'on track' : 'behind where it should be today'}.`) : `${$$(M.remaining)} still to cover, ${M.onPace ? 'on pace' : 'behind where it should be today'}.`}`); if (id === run) pfChoices('dash'); return; }
     await say(!R.started ? `Profit First starts ${pfDate(P.start)}, boss. Here are the targets: ${$$(M.total)} a month, about ${$$(M.perDay)} a working day.`
       : M.remaining <= 0 ? `This month's costs are covered, boss. Everything coming in now is profit, tax and surplus.`
-      : `${$$(M.remaining)} still to cover this month so far. ${M.onPace ? "We're on pace." : "We're behind where we should be today."}${B ? ` Counting the ${$$(B.owed)} billed and not paid yet, ${I && I.remaining <= 0 ? 'the month is covered' : trackIf ? "we're on track" : "we're still behind"}.` : ''}`);
+      : I ? (I.remaining <= 0 ? `Work billed so far covers this month, boss. ${$$(M.covered)} of it is deposited; ${$$(B.owed)} is still to come in.` : `${$$(I.remaining)} still to cover this month, counting work billed. ${trackIf ? "We're on track." : "We're behind where we should be today."} ${$$(B.owed)} of it is billed and not paid yet.`)
+      : `${$$(M.remaining)} still to cover this month so far. ${M.onPace ? "We're on pace." : "We're behind where we should be today."}`);
     if (id === run) pfChoices('dash');
   }
   async function pfAdd() {
