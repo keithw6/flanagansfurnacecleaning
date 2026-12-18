@@ -6506,10 +6506,10 @@ Accounts assistant, Home Pros Group`;
   function drawCheque() {
     const Q = cq, st = Q.stub, chk = chequeCheck(st);
     const res = x => {
-      const r = x.result || {}, line = (cls, l) => `<li class="${cls}">${esc(l)}</li>`;
+      const r = x.result || {}, txt = l => typeof l === 'string' ? l : l && l.wo ? `WO ${l.wo} ${$$(l.amount)}${l.why || l.note ? ' (' + (l.why || l.note) + ')' : ''}` : JSON.stringify(l), line = (cls, l) => `<li class="${cls}">${esc(txt(l))}</li>`;
       const pp = x.status === 'held' && (r.proposedPayment || r.proposed), sp = (pp && pp.splits) || [];
       const ok = pp ? `<div class="capprove"><p><b>Payment ready to apply:</b> one Check payment of ${$$(pp.amount)}, dated ${esc(fmtDate(pp.creditDate || ''))}, ref ${esc(pp.refNo || '')}, split across ${sp.length} invoice${sp.length === 1 ? '' : 's'}:</p><ul>${sp.map(t => `<li>WO ${esc(String(t.wo || ''))}: ${$$(t.amount)}</li>`).join('')}</ul><button class="qa send" data-capp="${esc(x.id)}">Approve: apply it in ServiceMonster</button> <span class="small" data-cappmsg="${esc(x.id)}"></span></div>` : '';
-      return `${r.summary ? `<p>${esc(r.summary)}</p>` : ''}<ul>${(r.applied || []).map(l => line('okc', 'Paid: ' + l)).join('')}${(r.paid || []).map(l => line('', 'Already paid: ' + l)).join('')}${(r.held || []).map(l => line('warnc', 'Held: ' + l)).join('')}${(r.problems || []).map(l => line('warnc', l)).join('')}</ul>${ok}`;
+      return `${r.summary ? `<p>${esc(r.summary)}</p>` : ''}<ul>${(r.applied || []).map(l => line('okc', 'Paid: ' + txt(l))).join('')}${(r.paid || []).map(l => line('', 'Already paid: ' + txt(l))).join('')}${(r.held || []).map(l => line('warnc', 'Held: ' + txt(l))).join('')}${(r.problems || []).map(l => line('warnc', l)).join('')}</ul>${ok}`;
     };
     const STATUS = { sent: 'Sent to Penny, waiting to start', working: 'Penny is working on it', done: 'Done', held: 'Checked, waiting for your OK', approved: 'Approved, Penny is applying it', problem: 'Needs you' };
     $('panel').innerHTML = `<div class="report questions chq"><h3>JAYMAN PAYMENTS</h3>
