@@ -653,6 +653,10 @@ body.street .cash, body.office .cash { visibility: hidden; }
 .report.pf .pfform label.full { grid-column: 1 / -1; }
 .report.pf .pfform input, .report.pf .pfform textarea, .report.pf .pfform select { font: inherit; font-size: 19px; color: #fff; background: #0a0c0b; border: 2px solid #39413d; padding: 5px 8px; }
 .report.pf td { white-space: normal; }
+.report.pf.pftest { border: 4px dashed #b07cff; background: #1c1030; padding: 10px; }
+.report.pf.pftest h3 { color: #d3b5ff; }
+.report.pf.pftest .pfbar i { background: #b07cff; }
+.report.pf .testban { background: #6b2fd6; color: #fff; padding: 8px 10px; font-size: 18px; margin: 0 0 8px; white-space: normal; }
 @media (max-width: 600px) { .report.pf table.pfcost td:nth-child(4), .report.pf table.pfcost th:nth-child(4) { display: none; } .report.pf .kpis.headline .big { font-size: 30px; } }
 </style>
 </head>
@@ -6073,13 +6077,20 @@ window.HP_OFFICE_DATA = {"generatedAt":"2026-11-16T09:01:02","capacity":{"from":
      penny/pfdeposits  = {items:[{id, date, amount, from, note, source:'hand'|'mail', mailId, addedAt}]}
      penny/pftransfers = {weeks:{'YYYY-MM-DD' (a Thursday): {doneAt, lines}}}
      Jayman cheques read at "Jayman payments" (penny/cheques) count as deposits too. */
-  let pfData = null;
+  let pfData = null, pfTest = false;
   const pfToday = () => (window.HP_SCHEDULE ? HP_SCHEDULE.localNow(cfg.business.timeZone) : new Date().toISOString()).slice(0, 10);
   const pfDate = k => { try { return PF.parse(k).toLocaleDateString('en-CA', { weekday: 'short', month: 'short', day: 'numeric' }); } catch (e) { return k; } };
   const pfMonthName = mk => PF.parse(mk + '-01').toLocaleDateString('en-CA', { month: 'long', year: 'numeric' });
   async function pfLoad() {
     const L = root.HP_LIVE;
     if (!L || !L.doc) return null;
+    if (pfTest) {
+      const t = await L.doc('penny', 'pftest');
+      if (!t || !t.plan) return null;
+      const deposits = PF.mergeDeposits(t.deposits || [], { items: [] }), wages = t.wages || {};
+      pfData = { test: t, planDoc: t.plan, deposits, rawDeposits: [], transfers: {}, wages, R: PF.compute(t.plan, deposits, pfToday(), wages) };
+      return pfData;
+    }
     const [plan, dep, tr, chq, wg] = await Promise.all([L.doc('penny', 'pfplan'), L.doc('penny', 'pfdeposits'), L.doc('penny', 'pftransfers'), L.cheques(), L.doc('penny', 'pfwages')]);
     if (plan === undefined && dep === undefined) return null;
     const deposits = PF.mergeDeposits((dep && dep.items) || [], chq);
@@ -6088,7 +6099,12 @@ window.HP_OFFICE_DATA = {"generatedAt":"2026-11-16T09:01:02","capacity":{"from":
     return pfData;
   }
   function pfChoices(current) {
+    if (pfTest) return choices([
+      { label: 'Back to the real numbers', kind: 'primary', onPick: () => { pfTest = false; pfDesk(); } },
+      { label: "Back to Penny's desk", kind: 'ghost', sound: 'back', isBack: true, onPick: () => { pfTest = false; acctReport('day'); } },
+    ]);
     choices([
+      { label: 'TEST: December', kind: '', onPick: () => { pfTest = true; pfDesk(); } },
       { label: 'Profit First dashboard', kind: current === 'dash' ? 'primary' : '', onPick: () => pfDesk() },
       { label: 'Add a deposit', kind: current === 'add' ? 'primary' : '', onPick: () => pfAdd() },
       { label: 'Find deposits in my email', kind: current === 'mail' ? 'primary' : '', onPick: () => pfMail() },
@@ -6118,8 +6134,9 @@ window.HP_OFFICE_DATA = {"generatedAt":"2026-11-16T09:01:02","capacity":{"from":
     const monthDeps = D.deposits.filter(d => d.date.slice(0, 7) === M.month).sort((a, b) => b.date.localeCompare(a.date));
     const pre = !R.started ? `<p class="warnline">Profit First starts <b>${esc(pfDate(P.start))}</b>. Until then this shows the targets; deposits before the start date are not split.</p>` : '';
     const loanNote = (P.extras || []).filter(x => x.from && x.from > M.month).map(x => `${esc(x.name)}: +${$$(x.amount)}/month from ${esc(pfMonthName(x.from))}.`).join(' ');
-    $('panel').innerHTML = `<div class="report pf">
-      <h3>PROFIT FIRST · ${esc(pfMonthName(M.month).toUpperCase())}</h3>${pre}
+    const T0 = D.test, testBan = T0 ? `<p class="testban"><b>TEST, NOT REAL MONEY.</b> ${esc(T0.note || '')}</p>` : '';
+    $('panel').innerHTML = `<div class="report pf${T0 ? ' pftest' : ''}">${testBan}
+      <h3>${T0 ? 'TEST · ' : ''}PROFIT FIRST · ${esc(pfMonthName(M.month).toUpperCase())}</h3>${pre}
       <div class="kpis headline">
         <div>Still to cover this month<br><span class="big ${M.remaining > 0 && !M.onPace && R.started ? 'neg' : ''}">${$$(M.remaining)}</span><small>${cover}</small></div>
         <div>Covered<br><span class="big">${pctCovered}%</span><small>${$$(M.covered)} of ${$$(M.total)}</small></div>
@@ -6149,6 +6166,7 @@ window.HP_OFFICE_DATA = {"generatedAt":"2026-11-16T09:01:02","capacity":{"from":
       <h3>DEPOSITS THIS MONTH</h3>
       ${monthDeps.length ? `<table><tr><th>Date</th><th>From</th><th>Amount</th><th></th></tr>${monthDeps.map(d => `<tr><td>${esc(pfDate(d.date))}</td><td>${esc(d.from || '')}${d.source === 'cheque' ? ' <small>(from Jayman payments)</small>' : d.source === 'mail' ? ' <small>(from email)</small>' : ''}${d.note ? `<br><small>${esc(d.note)}</small>` : ''}</td><td>${$$(d.amount)}</td><td>${d.source === 'cheque' ? '' : `<button type="button" class="qa tiny" data-pfdel="${esc(d.id)}">Remove</button>`}</td></tr>`).join('')}</table>` : '<p>No deposits recorded this month yet. Add one, or let me look through your email.</p>'}
     </div>`;
+    if (T0) $('panel').querySelectorAll('#pfDone, [data-pfdel]').forEach(b => b.remove());
     const btn = $('pfDone');
     if (btn) btn.onclick = async () => {
       btn.disabled = true;
@@ -6160,6 +6178,7 @@ window.HP_OFFICE_DATA = {"generatedAt":"2026-11-16T09:01:02","capacity":{"from":
       try { await root.HP_LIVE.change('penny', 'pfdeposits', d => { (d.items || []).forEach(x => { if (x.id === did) { x.removed = true; x.removedAt = new Date().toISOString(); } }); }); pfDesk(); }
       catch (e) { b.disabled = false; }
     });
+    if (T0) { await say(`This is a test, boss: December as if Profit First started Dec 1. ${$$(M.remaining)} still to cover, ${M.onPace ? 'on pace' : 'behind where it should be today'}.`); if (id === run) pfChoices('dash'); return; }
     await say(!R.started ? `Profit First starts ${pfDate(P.start)}, boss. Here are the targets: ${$$(M.total)} a month, about ${$$(M.perDay)} a working day.`
       : M.remaining <= 0 ? `This month's costs are covered, boss. Everything coming in now is profit, tax and surplus.`
       : `${$$(M.remaining)} still to cover this month so far. ${M.onPace ? "We're on pace." : "We're behind where we should be today."}`);
