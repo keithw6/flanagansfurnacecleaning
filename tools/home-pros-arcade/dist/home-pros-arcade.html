@@ -6145,6 +6145,17 @@ window.HP_OFFICE_DATA = {"generatedAt":"2026-11-16T09:01:02","capacity":{"from":
       </div>
       <div class="pfwide">${pfBar(pctCovered, R.started && !M.onPace)}<span class="pfmark" style="left:${Math.min(100, pctExpected)}%" title="Where it should be today"></span></div>
       ${R.prevShort > 0 ? `<p class="warnline">Last month ended ${$$(R.prevShort)} short. Per the plan, the Vault absorbs it.</p>` : ''}
+      ${(() => { const B = T0 && T0.billed; if (!B) return '';
+        let I = null; try { I = PF.compute(D.planDoc, D.deposits.concat(B.owed > 0 ? [{ id: 'billed-owed', date: today, amount: B.owed }] : []), today, D.wages).month; } catch (e) { }
+        const ifAll = !I ? '' : I.remaining <= 0 ? `If everything billed so far comes in, this month is <b>covered</b>, with ${$$(I.sum.tax + I.sum.surplus)} left over for corporate tax and surplus.`
+          : `If everything billed so far comes in, this month is <b>${I.total ? Math.round(I.covered / I.total * 100) : 0}% covered</b>, ${$$(I.remaining)} still short.`;
+        return `<h3>BILLED ${esc(pfDate(B.from).toUpperCase())} TO ${esc(pfDate(B.to).toUpperCase())}</h3>
+      <p class="soon">Collected (above) is what Profit First runs on. This is the work invoiced in the same days, so you can see the money that's still coming.</p>
+      <div class="kpis"><div>Billed<br><span class="big">${$$(B.total)}</span><small>${B.count} invoices, with GST</small></div>
+        <div>Collected of that<br><span class="big">${$$(B.collected)}</span><small>${B.total ? Math.round(B.collected / B.total * 100) : 0}% so far</small></div>
+        <div>Still to come<br><span class="big">${$$(B.owed)}</span><small>billed, not paid yet</small></div></div>
+      <table><tr><th>Who</th><th>Invoices</th><th>Billed</th><th>Still owed</th></tr>${(B.groups || []).map(g => `<tr><td>${esc(g.name)}${g.who ? `<br><small>${esc(g.who)}</small>` : ''}</td><td>${g.count}</td><td>${$$(g.billed)}</td><td>${$$(g.owed)}</td></tr>`).join('')}</table>
+      <p>${ifAll}</p>${B.note ? `<p class="soon">${esc(B.note)}</p>` : ''}`; })()}
       <h3>THIS MONTH'S COSTS</h3>
       <table class="pfcost"><tr><th>Account</th><th>Target</th><th>Covered</th><th></th></tr>${rows}
         <tr><td><b>Total</b></td><td><b>${$$(M.total)}</b></td><td><b>${$$(M.covered)}</b></td><td></td></tr></table>
@@ -6178,7 +6189,7 @@ window.HP_OFFICE_DATA = {"generatedAt":"2026-11-16T09:01:02","capacity":{"from":
       try { await root.HP_LIVE.change('penny', 'pfdeposits', d => { (d.items || []).forEach(x => { if (x.id === did) { x.removed = true; x.removedAt = new Date().toISOString(); } }); }); pfDesk(); }
       catch (e) { b.disabled = false; }
     });
-    if (T0) { await say(`This is a test, boss: December as if Profit First started Dec 1. ${$$(M.remaining)} still to cover, ${M.onPace ? 'on pace' : 'behind where it should be today'}.`); if (id === run) pfChoices('dash'); return; }
+    if (T0) { await say(`This is a test, boss: December as if Profit First started Dec 1. ${$$(M.remaining)} still to cover, ${M.onPace ? 'on pace' : 'behind where it should be today'}.${T0.billed ? ` We've billed ${$$(T0.billed.total)} in those days; ${$$(T0.billed.owed)} of it is still to come in.` : ''}`); if (id === run) pfChoices('dash'); return; }
     await say(!R.started ? `Profit First starts ${pfDate(P.start)}, boss. Here are the targets: ${$$(M.total)} a month, about ${$$(M.perDay)} a working day.`
       : M.remaining <= 0 ? `This month's costs are covered, boss. Everything coming in now is profit, tax and surplus.`
       : `${$$(M.remaining)} still to cover this month so far. ${M.onPace ? "We're on pace." : "We're behind where we should be today."}`);
