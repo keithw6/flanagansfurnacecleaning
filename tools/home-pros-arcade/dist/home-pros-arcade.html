@@ -656,6 +656,14 @@ body.street .cash, body.office .cash { visibility: hidden; }
 .report.pf.pftest { border: 4px dashed #b07cff; background: #1c1030; padding: 10px; }
 .report.pf.pftest h3 { color: #d3b5ff; }
 .report.pf.pftest .pfbar i { background: #b07cff; }
+.report.pf .pfbar i.bill { background: repeating-linear-gradient(45deg, #2f7fd0 0 6px, #63aef0 6px 12px); }
+.report.pf .pfkey { font-size: 16px; color: var(--dim); white-space: normal; margin: -6px 0 12px; }
+.report.pf .pfkey .k { display: inline-block; width: 14px; height: 12px; margin: 0 4px 0 10px; vertical-align: -1px; background: var(--edge); }
+.report.pf .pfkey .k:first-child { margin-left: 0; }
+.report.pf.pftest .pfkey .kc { background: #b07cff; }
+.report.pf .pfkey .kb { background: repeating-linear-gradient(45deg, #2f7fd0 0 4px, #63aef0 4px 8px); }
+.report.pf .pfkey .km { width: 3px; background: #fff; }
+.report.pf .pfkey b.ok { color: #6fe05f; } .report.pf .pfkey b.bad { color: #ff8a6b; }
 .report.pf .testban { background: #6b2fd6; color: #fff; padding: 8px 10px; font-size: 18px; margin: 0 0 8px; white-space: normal; }
 @media (max-width: 600px) { .report.pf table.pfcost td:nth-child(4), .report.pf table.pfcost th:nth-child(4) { display: none; } .report.pf .kpis.headline .big { font-size: 30px; } }
 </style>
@@ -6088,14 +6096,14 @@ window.HP_OFFICE_DATA = {"generatedAt":"2026-11-16T09:01:02","capacity":{"from":
       const t = await L.doc('penny', 'pftest');
       if (!t || !t.plan) return null;
       const deposits = PF.mergeDeposits(t.deposits || [], { items: [] }), wages = t.wages || {};
-      pfData = { test: t, planDoc: t.plan, deposits, rawDeposits: [], transfers: {}, wages, R: PF.compute(t.plan, deposits, pfToday(), wages) };
+      pfData = { test: t, planDoc: t.plan, billed: t.billed || null, deposits, rawDeposits: [], transfers: {}, wages, R: PF.compute(t.plan, deposits, pfToday(), wages) };
       return pfData;
     }
-    const [plan, dep, tr, chq, wg] = await Promise.all([L.doc('penny', 'pfplan'), L.doc('penny', 'pfdeposits'), L.doc('penny', 'pftransfers'), L.cheques(), L.doc('penny', 'pfwages')]);
+    const [plan, dep, tr, chq, wg, bl] = await Promise.all([L.doc('penny', 'pfplan'), L.doc('penny', 'pfdeposits'), L.doc('penny', 'pftransfers'), L.cheques(), L.doc('penny', 'pfwages'), L.doc('penny', 'pfbilled').catch(() => null)]);
     if (plan === undefined && dep === undefined) return null;
     const deposits = PF.mergeDeposits((dep && dep.items) || [], chq);
     const wages = (wg && wg.days) || {};
-    pfData = { planDoc: plan || null, deposits, rawDeposits: (dep && dep.items) || [], transfers: (tr && tr.weeks) || {}, wages, R: PF.compute(plan, deposits, pfToday(), wages) };
+    pfData = { planDoc: plan || null, billed: bl && bl.total != null ? bl : null, deposits, rawDeposits: (dep && dep.items) || [], transfers: (tr && tr.weeks) || {}, wages, R: PF.compute(plan, deposits, pfToday(), wages) };
     return pfData;
   }
   function pfChoices(current) {
@@ -6135,6 +6143,10 @@ window.HP_OFFICE_DATA = {"generatedAt":"2026-11-16T09:01:02","capacity":{"from":
     const pre = !R.started ? `<p class="warnline">Profit First starts <b>${esc(pfDate(P.start))}</b>. Until then this shows the targets; deposits before the start date are not split.</p>` : '';
     const loanNote = (P.extras || []).filter(x => x.from && x.from > M.month).map(x => `${esc(x.name)}: +${$$(x.amount)}/month from ${esc(pfMonthName(x.from))}.`).join(' ');
     const T0 = D.test, testBan = T0 ? `<p class="testban"><b>TEST, NOT REAL MONEY.</b> ${esc(T0.note || '')}</p>` : '';
+    // Billed (ServiceMonster invoices this month): shown beside collected, never mixed into it.
+    const B = D.billed && String(D.billed.from).slice(0, 7) === M.month && (R.started || T0) ? D.billed : null;
+    let I = null; if (B) { try { I = PF.compute(D.planDoc, D.deposits.concat(B.owed > 0 ? [{ id: 'billed-owed', date: today, amount: B.owed }] : []), today, D.wages).month; } catch (e) { } }
+    const pctIf = I && I.total ? Math.round(I.covered / I.total * 100) : pctCovered, trackIf = I ? I.covered >= M.expected : M.onPace;
     $('panel').innerHTML = `<div class="report pf${T0 ? ' pftest' : ''}">${testBan}
       <h3>${T0 ? 'TEST · ' : ''}PROFIT FIRST · ${esc(pfMonthName(M.month).toUpperCase())}</h3>${pre}
       <div class="kpis headline">
@@ -6143,10 +6155,10 @@ window.HP_OFFICE_DATA = {"generatedAt":"2026-11-16T09:01:02","capacity":{"from":
         <div>Should be by today<br><span class="big">${pctExpected}%</span><small>${M.worked} of ${M.workDays} working days · ${$$(M.perDay)} a day</small></div>
         <div>Deposits this month<br><span class="big">${$$(M.sum.in)}</span><small>${monthDeps.length} deposit${monthDeps.length === 1 ? '' : 's'}</small></div>
       </div>
-      <div class="pfwide">${pfBar(pctCovered, R.started && !M.onPace)}<span class="pfmark" style="left:${Math.min(100, pctExpected)}%" title="Where it should be today"></span></div>
+      <div class="pfwide"><span class="pfbar">${B ? `<i class="bill" style="width:${Math.min(100, pctIf)}%"></i>` : ''}<i class="${R.started && !M.onPace ? 'warn' : ''}" style="width:${Math.max(0, Math.min(100, pctCovered))}%"></i></span><span class="pfmark" style="left:${Math.min(100, pctExpected)}%" title="Where it should be today"></span></div>
+      ${B ? `<p class="pfkey"><span class="k kc"></span>Collected ${pctCovered}% <span class="k kb"></span>Billed, not paid yet +${Math.max(0, pctIf - pctCovered)}% <span class="k km"></span>Should be ${pctExpected}% by today · <b class="${trackIf ? 'ok' : 'bad'}">Counting what's billed: ${I && I.remaining <= 0 ? 'the month is covered' : trackIf ? 'on track' : 'behind'}</b></p>` : ''}
       ${R.prevShort > 0 ? `<p class="warnline">Last month ended ${$$(R.prevShort)} short. Per the plan, the Vault absorbs it.</p>` : ''}
-      ${(() => { const B = T0 && T0.billed; if (!B) return '';
-        let I = null; try { I = PF.compute(D.planDoc, D.deposits.concat(B.owed > 0 ? [{ id: 'billed-owed', date: today, amount: B.owed }] : []), today, D.wages).month; } catch (e) { }
+      ${(() => { if (!B) return '';
         const ifAll = !I ? '' : I.remaining <= 0 ? `If everything billed so far comes in, this month is <b>covered</b>, with ${$$(I.sum.tax + I.sum.surplus)} left over for corporate tax and surplus.`
           : `If everything billed so far comes in, this month is <b>${I.total ? Math.round(I.covered / I.total * 100) : 0}% covered</b>, ${$$(I.remaining)} still short.`;
         return `<h3>BILLED ${esc(pfDate(B.from).toUpperCase())} TO ${esc(pfDate(B.to).toUpperCase())}</h3>
@@ -6192,7 +6204,7 @@ window.HP_OFFICE_DATA = {"generatedAt":"2026-11-16T09:01:02","capacity":{"from":
     if (T0) { await say(`This is a test, boss: December as if Profit First started Dec 1. ${$$(M.remaining)} still to cover, ${M.onPace ? 'on pace' : 'behind where it should be today'}.${T0.billed ? ` We've billed ${$$(T0.billed.total)} in those days; ${$$(T0.billed.owed)} of it is still to come in.` : ''}`); if (id === run) pfChoices('dash'); return; }
     await say(!R.started ? `Profit First starts ${pfDate(P.start)}, boss. Here are the targets: ${$$(M.total)} a month, about ${$$(M.perDay)} a working day.`
       : M.remaining <= 0 ? `This month's costs are covered, boss. Everything coming in now is profit, tax and surplus.`
-      : `${$$(M.remaining)} still to cover this month so far. ${M.onPace ? "We're on pace." : "We're behind where we should be today."}`);
+      : `${$$(M.remaining)} still to cover this month so far. ${M.onPace ? "We're on pace." : "We're behind where we should be today."}${B ? ` Counting the ${$$(B.owed)} billed and not paid yet, ${I && I.remaining <= 0 ? 'the month is covered' : trackIf ? "we're on track" : "we're still behind"}.` : ''}`);
     if (id === run) pfChoices('dash');
   }
   async function pfAdd() {

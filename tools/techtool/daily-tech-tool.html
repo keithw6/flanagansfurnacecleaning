@@ -117,6 +117,12 @@ dialog .in{padding:20px}
 .pfmbar b{position:absolute;top:-4px;width:3px;height:18px;background:var(--ink)}
 .pfmini.pftest{border:3px dashed #8b4fe0;background:color-mix(in srgb,#8b4fe0 13%,var(--card))}
 .pfmini.pftest .pfmbar i{background:#8b4fe0}
+.pfmbar em{position:absolute;left:0;top:0;bottom:0;border-radius:6px;background:repeating-linear-gradient(45deg,#2f7fd0 0 5px,#63aef0 5px 10px)}
+.pfkey{font-size:13px;color:var(--mute,#667)}
+.pfkey .k{display:inline-block;width:12px;height:10px;border-radius:2px;margin:0 3px 0 6px;background:var(--ok);vertical-align:-1px}
+.pfkey .k:first-child{margin-left:0}
+.pfmini.pftest .pfkey .kc{background:#8b4fe0}
+.pfkey .kb{background:repeating-linear-gradient(45deg,#2f7fd0 0 3px,#63aef0 3px 6px)}
 .pfmini .testban{background:#8b4fe0;color:#fff;border-radius:8px;padding:6px 10px;margin-bottom:8px;font-size:14px}
 @media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--mute)}.stack td:empty{display:none}.edrow.t{grid-template-columns:minmax(0,1fr) 90px;}}
 @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
@@ -1238,13 +1244,15 @@ function pfMiniHtml(src) {
   const fd = k => parseKey(k).toLocaleDateString("en-CA", {weekday: "short", month: "short", day: "numeric"});
   const cover = !R.started ? "Starts " + fd(R.plan.start) : M.remaining <= 0 ? "Covered on " + fd(M.coverDate) : M.coverDate === "after" ? "Not covered this month at this pace" : M.coverDate ? "Covered about " + fd(M.coverDate) + " at this pace" : "No deposits yet this month";
   const W = R.week, moves = PF.SAVINGS.filter(b => W.moveIn[b] > 0).length + W.back.length, done = pf.transfers && pf.transfers[W.T];
+  const B = pf.billed && String(pf.billed.from).slice(0, 7) === M.month && (R.started || T0) ? pf.billed : null;
+  let I = null; if (B) { try { I = PF.compute(pf.plan, PF.mergeDeposits(pf.deposits || [], {items: pf.cheques || []}).concat(B.owed > 0 ? [{id: "billed-owed", date: today, amount: B.owed}] : []), today, pf.wages || {}).month; } catch (e) {} }
+  const pi = I && I.total ? Math.round(I.covered / I.total * 100) : pc, trackIf = I ? I.covered >= M.expected : M.onPace;
   return '<div class="pfmini' + (T0 ? " pftest" : R.started && !M.onPace && M.remaining > 0 ? " behind" : "") + '">' + (T0 ? '<div class="testban"><b>TEST, NOT REAL MONEY.</b> ' + esc(pf.note || "") + '</div>' : '') + '<div class="row" style="justify-content:space-between"><b>' + (T0 ? "TEST · " : "") + 'Profit First · ' + esc(mname) + '</b><span class="mute">' + esc(cover) + '</span></div>' +
     '<div class="pfmrow"><div><span class="big">' + esc(money0(M.remaining)) + '</span><span class="mute"> still to cover</span></div><div class="mute">' + esc(money0(M.covered) + " of " + money0(M.total) + " (" + pc + "%)" + (R.started ? ", should be " + pe + "% today" : "")) + '</div></div>' +
-    '<div class="pfmbar"><i style="width:' + Math.min(100, pc) + '%"></i><b style="left:' + Math.min(100, pe) + '%"></b></div>' +
-    (function () { const B = pf.billed; if (!B) return "";
-      let I = null; try { I = PF.compute(pf.plan, PF.mergeDeposits(pf.deposits || [], {items: pf.cheques || []}).concat(B.owed > 0 ? [{id: "billed-owed", date: today, amount: B.owed}] : []), today, pf.wages || {}).month; } catch (e) {}
+    '<div class="pfmbar">' + (B ? '<em style="width:' + Math.min(100, pi) + '%"></em>' : '') + '<i style="width:' + Math.min(100, pc) + '%"></i><b style="left:' + Math.min(100, pe) + '%"></b></div>' +
+    (function () { if (!B) return "";
       return '<p style="margin-top:6px"><b>Billed ' + esc(fd(B.from)) + ' to ' + esc(fd(B.to)) + ':</b> ' + esc(money0(B.total)) + ' · collected ' + esc(money0(B.collected)) + ' · <b>still to come ' + esc(money0(B.owed)) + '</b>' +
-        (I ? '<br><span class="mute">If it all comes in: ' + (I.remaining <= 0 ? 'month covered, ' + esc(money0(I.sum.tax + I.sum.surplus)) + ' over' : esc(Math.round(I.covered / I.total * 100) + '% covered')) + '.</span>' : '') + '</p>'; })() +
+        '<br><span class="pfkey"><span class="k kc"></span>collected ' + pc + '% <span class="k kb"></span>billed +' + Math.max(0, pi - pc) + '%</span> · <b style="color:' + (trackIf ? 'var(--ok)' : 'var(--warn)') + '">' + (I && I.remaining <= 0 ? 'Counting billed: month covered' + (I ? ', ' + esc(money0(I.sum.tax + I.sum.surplus)) + ' over' : '') : trackIf ? 'Counting billed: on track' : 'Counting billed: behind') + '</b>' + '</p>'; })() +
     (M.payrollActual ? '<p class="mute" style="margin-top:6px">Payroll so far, from hours logged: ' + esc(money0(M.T.payroll || 0)) + (M.payrollProjected != null ? ' (about ' + esc(money0(M.payrollProjected)) + ' for the month at this pace)' : '') + '.</p>' : '') +
     '<p class="mute" style="margin-top:6px">Thursday ' + esc(fd(W.T)) + ': ' + (done ? "transfers done." : moves ? moves + " transfer" + (moves > 1 ? "s" : "") + " to make (" + esc(money0(W.total)) + " in deposits). Full list on Penny's desk at Head office." : "nothing to move yet.") +
     (pf.copiedAt ? " Updated " + esc(tfmt(pf.copiedAt)).replace(/\.$/, "") + "." : "") + '</p></div>';
