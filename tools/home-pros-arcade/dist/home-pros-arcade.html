@@ -658,6 +658,7 @@ body.street .cash, body.office .cash { visibility: hidden; }
 .report.pf.pftest .pfbar i { background: #b07cff; }
 .report.pf .pfbar i.bill { background: repeating-linear-gradient(45deg, #2f7fd0 0 6px, #63aef0 6px 12px); }
 .report.pf .pfgoal { font-size: 24px; margin: 4px 0 10px; white-space: normal; } .report.pf .pfgoal b { font-size: 34px; } .report.pf .pfgoal.ok b { color: #6fe05f; } .report.pf .pfgoal.bad b { color: #ff8a6b; } .report.pf .pfgoal small { display: block; font-size: 17px; color: var(--dim); }
+.report.pf .pfhow { margin: 4px 0 14px; font-size: 17px; white-space: normal; } .report.pf .pfhow summary { cursor: pointer; color: var(--edge); font-size: 18px; } .report.pf .pfhow p { margin: 8px 0; }
 .report.pf .pfkey { font-size: 16px; color: var(--dim); white-space: normal; margin: -6px 0 12px; }
 .report.pf .pfkey .k { display: inline-block; width: 14px; height: 12px; margin: 0 4px 0 10px; vertical-align: -1px; background: var(--edge); }
 .report.pf .pfkey .k:first-child { margin-left: 0; }
@@ -6192,6 +6193,21 @@ window.HP_OFFICE_DATA = {"generatedAt":"2026-11-16T09:01:02","capacity":{"from":
       <h3>TRANSFER LIST · ${esc(pfDate(W.T).toUpperCase())} ${done ? '<span class="tag ok">DONE</span>' : ''}</h3>
       <p class="soon">Deposits ${esc(pfDate(W.from))} to ${esc(pfDate(W.to))}: ${$$(W.total)} (${W.deposits.length}). ${$$(W.stays)} stays in chequing for operating costs.</p>
       ${tLines ? `<table>${tLines}</table>` : '<p>Nothing to move this week.</p>'}
+      <details class="pfhow"><summary>How the Thursday transfers work</summary>
+        <p><b>Every deposit lands in TD chequing.</b> Once a week, on Thursday, you move each account's share of last week's deposits (last Thursday to Wednesday) out of chequing. Doing it once a week keeps it to a few transfers instead of one for every payment.</p>
+        <table><tr><th>Account</th><th>What it gets from each deposit</th><th>What it's for</th></tr>
+          <tr><td><b>GST</b> (savings)</td><td>${esc(Math.round(P.gstRate * 100))}% GST that's inside the deposit (${$$(105)} in = ${$$(5)} GST)</td><td>The GST return. It was never your money.</td></tr>
+          <tr><td><b>Profit</b> (savings)</td><td>${esc(P.profitPct)}% of what's left after GST, taken first</td><td>Each quarter: half to you as a bonus, half to the Vault.</td></tr>
+          <tr><td><b>Payroll</b> (savings)</td><td>Its share until this month's wages are covered</td><td>Comes back to chequing before each payroll Friday.</td></tr>
+          <tr><td><b>Owner Pay</b> (savings)</td><td>Its share until ${$$(P.targets.owner)} is covered</td><td>Comes back to chequing before the 1st and 15th, ${$$(P.ownerPerPay)} each time.</td></tr>
+          <tr><td><b>Truck &amp; Equipment Reserve</b> (savings)</td><td>Its share until ${$$(P.targets.reserve)} is covered</td><td>Repairs and equipment. Spend from it, then refill.</td></tr>
+          <tr><td><b>Operating</b> = <b>chequing</b> (stays)</td><td>Its share until this month's operating cost is covered</td><td>Stays put: the bills, fuel and supplies are paid from chequing.</td></tr>
+          <tr><td><b>Corporate Tax</b> (savings)</td><td>${esc(P.taxPct)}% of anything left once every account is full</td><td>The corporate tax bill.</td></tr>
+          <tr><td><b>Surplus</b> (stays in chequing)</td><td>The rest, once every account is full</td><td>A cushion in chequing; extra in a good month.</td></tr></table>
+        <p><b>How a deposit is split:</b> GST comes off first, then ${esc(P.profitPct)}% profit. What's left fills Payroll, Owner Pay, Operating and the Reserve <i>at the same pace</i>, each in proportion to its monthly target, so they all fill together. Once all four are full for the month, the rest is tax and surplus.</p>
+        <p><b>What stays in chequing:</b> the Operating share and the surplus. That's why "stays in chequing" is the money for this month's bills. The other shares move to their own TD savings accounts so they can't get spent on bills by accident.</p>
+        <p><b>Money coming back:</b> the list also shows transfers <i>into</i> chequing when Owner Pay or payroll is due in the next 7 days, so the cheques clear.${!P.payrollFirstFriday ? ' Payroll ones show once the first payroll Friday is set in Profit First settings.' : ''} The <b>Vault</b> isn't on the weekly list: it only gets half the profit at the end of each quarter.</p>
+      </details>
       ${W.back.length && !P.payrollFirstFriday ? '' : ''}${!P.payrollFirstFriday ? '<p class="soon">Set the first payroll Friday in Profit First settings so payroll weeks show here.</p>' : ''}
       ${tLines && !done ? '<p><button type="button" class="qa send" id="pfDone">I made these transfers</button></p>' : ''}${done ? `<p class="soon">Marked done ${esc(String(done.doneAt).slice(0, 16).replace('T', ' '))}.</p>` : ''}
       <h3>HOLDING ACCOUNTS</h3>
