@@ -31,6 +31,12 @@ yourself first; never type a password into a chat. Ask Claude in Chrome:
    bookings@ and accounts@: SMTP `mail.privateemail.com`, port 465, SSL, username
    `keith@homeprosgroup.com` and its password (typed by you). Untick "Treat as an alias".
    Set "When replying to a message: reply from the same address it was sent to".
+   Dec 19 2026: keith@ has two-factor sign-in, so Gmail needs a Private Email app password
+   here, not the normal one. The current one is named "Gmail send-as" and is used only in
+   these three Send-mail-as entries. If sending as any of them bounces with
+   "535 authentication failed: password_mismatch", make a new app password and paste it
+   into all three (edit info → Next Step). Incoming mail reaches Gmail by forwarding in
+   Private Email; the old POP3 "Check mail from other accounts" entries were deleted.
 5. Signatures: paste each from `tools/eddie/signatures.html` and set them as the
    default for their address.
 
