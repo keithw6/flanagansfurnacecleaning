@@ -1,0 +1,48 @@
+{
+  "title": "Big Exhaust System - 30s vertical",
+  "brand": { "red": "#E02127", "dark": "#16181A", "phone": "403-272-0560", "name": "Flanagan's Furnace Cleaning" },
+  "shots": [
+    {
+      "id": 1, "file": "clips/01-hook.mp4", "duration": 2.5,
+      "label": "HOOK - flashlight into the dirtiest opening",
+      "overlay": "WOULD YOU BREATHE THIS?",
+      "caption": "This is what's hiding inside a big exhaust system."
+    },
+    {
+      "id": 2, "file": "clips/02-scale.mp4", "duration": 3.5,
+      "label": "SCALE - slow tilt up the full run of ductwork",
+      "overlay": "TODAY'S JOB: A BIG ONE",
+      "caption": "Today's job is a big one, and every foot of it gets cleaned."
+    },
+    {
+      "id": 3, "file": "clips/03-before.mp4", "duration": 4.5,
+      "label": "BEFORE - push in on an open access panel",
+      "overlay": "BEFORE",
+      "caption": "Years of buildup like this chokes airflow and makes the system work harder."
+    },
+    {
+      "id": 4, "file": "clips/04-process.mp4", "duration": 6.5,
+      "label": "PROCESS - brush / air whip running, keep the sound",
+      "overlay": "BREAK IT LOOSE",
+      "caption": "We open it up, break it loose, and pull it all out."
+    },
+    {
+      "id": 5, "file": "clips/05-debris.mp4", "duration": 4.0,
+      "label": "PROOF - what came out (bag, bin or filter)",
+      "overlay": "ALL OF THIS CAME OUT",
+      "caption": "All of this came out of one system."
+    },
+    {
+      "id": 6, "file": "clips/06-after.mp4", "duration": 4.0,
+      "label": "AFTER - same panel, same angle as shot 3",
+      "overlay": "AFTER",
+      "caption": "Same panel. Clean metal."
+    },
+    {
+      "id": 7, "file": "endcard", "duration": 5.0,
+      "label": "END CARD",
+      "overlay": "",
+      "caption": "Book yours today."
+    }
+  ]
+}

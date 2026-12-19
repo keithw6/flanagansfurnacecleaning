@@ -1,0 +1,6 @@
+build/*
+!build/exhaust-30s.mp4
+!build/logo.png
+clips/*
+!clips/.gitkeep
+vo.*
